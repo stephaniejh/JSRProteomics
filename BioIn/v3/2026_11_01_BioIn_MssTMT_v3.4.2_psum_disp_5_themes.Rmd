@@ -121,6 +121,11 @@ mapped_psum <- left_join(mapped_psum_v3.2.2_EExAge,
 ```
 
 ```{r}
+
+
+```
+
+```{r}
 mapped_comp <- mapped_comp_v3.2.2_EExAge_t1
 ```
 
@@ -236,11 +241,17 @@ p1_NTS_ntroph_grwf <- c("Ntrk2", "Ntrk3", "Ntf3", "Bdnf", 'Sort1',
                         'Mmp3', 'Mmp7', 'Ngfr', 'Plat', 'Furin', 
                         'Hdgf', 'Igf2r')
 # 'Plg',
+p1_NTS_nt_sig_lifedeath <- c('Mapk3', 'Rasal1', 'Lhpp', 'Anp32a', 'Lmna')
 
 p1_NTS_CA_GPCR <- c()
 ```
 
 ### P2
+
+```{r}
+p2_Ub_L_DUBs <- c('Ube3a',  'Usp7', 'Usp10', 'Nae1', 'Stub1', 'Nedd4', 'Uba2', 'Dcaf7')
+p2_Kinase_Phosphatase <-  c('Mapk3', 'Lhpp', 'Ppm1g')
+```
 
 ### P3
 
@@ -249,9 +260,25 @@ p3_EM_oxphos <- c('Ndufs4', 'Atp6v0a1', 'Cox5b', 'Lancl1', 'Pgam1')
 
 p3_EM_lipid_FA <- c('Decr1', 'Gla', 'Cbr3', '')
 
+p3_EM_lipids_EE_listed <- c('Acaca', 'Cert1', 'Decr1', 'Galc', 'Aacs', 'Nudt19',
+                            'Acsbg1', 'Gla', 'Pitpna')
+
+p3_EM_EE_lipids <- c('Aacs', 'Acaca', 'Fdps', 'Hmgcs1', 'Accs2', 'Crym', 'Gc',
+                     'Gla', 'Ugt8', 'Galc', 'Apoc1', 'Apoc3', 'Lss', 'Mvd', 'Cert1',
+                     'Lss', 'Cyp46a1', 'Ggps1', 'Hmgcs1', 'Fdps', 'Srebf2', 'Pcyox1', 
+                     'Fabp7', 'Ggps1', 'Idi1', 'Abca5')
+
+p3_EM_cholesterol <- c('Lss', 'Cyp46a1', 'Ggps1', 'Hmgcs1', 'Fdps', 'Srebf2', 'Pcyox1')
+
 p3_EM_sterol <- c('Hmgcs1', 'Fdps', 'Gc', 'Aacs',  'Acat1', 'Lss', 'Mvd',
                    'Fdft1', 'Abca5','Ggps1', 'Idi1', 'Pcyox1', 'Erg28', 'Srebf2',
                   'Icmt')
+
+
+
+# p3_EM_sterol <- c('Hmgcs1', 'Fdps', 'Gc', 'Aacs',  'Acat1', 'Lss', 'Mvd',
+#                    'Fdft1', 'Abca5','Ggps1', 'Idi1', 'Pcyox1', 'Erg28', 'Srebf2',
+#                   'Icmt')
 
 
   
@@ -276,25 +303,96 @@ p4_SYN_presynaptic <- c('Rph3a', 'Stxbp5l', 'Atp6v0a1', 'Slc17a7',
 p4_SYN_electro <- c('Atp1a3', 'Atp1b1', 'Fxyd6', 'Hcn2', 'Kcna1', 'Kcna2', 'Dpp6') 
                         # 'Penk', 'Sst', 'Pvalb' , 'Npy', 'Pmch', 'Atp1a3',
 
-p4_SYN_neuropep <- c('Penk', 'Sst', 'Pvalb' , 'Npy', 'Pmch', 'Tac1', 'Cck'
-                     #'Scamp2', 'Ehd2'
-                     ) 
+p4_SYN_neuropep <- c('Penk', 'Sst', 'Pvalb' , 'Npy', 'Pmch', 'Tac1', 'Vip', 'Cck'
+                     #'Scamp2', 'Ehd2','Cck', 'Gad2'
+                     )
 
 # 7 cort interneurons (Makaram 2004) + Tac1 & Penk/Pdyn + Pcsk1n (protSAAS), Folh1, pmch
 p4_SYN_neuropep_large <- c( "Calb1", "Calb2", 'Cck',  "Npy", "Sst", 'Pvalb', "Vip",
-                            "Tac1", 'Penk',  "Pmch", "Slc32a1", "Gad1", 'Gad2', 'Sncg'
-                            # "Pdyn", "Pcsk1n", "Folh1", 
+                            "Tac1", 'Penk',  "Pmch", 'Sncg', 'Lamp5' , 'Reln',
+                            'Chgb', 'Nos1',  'Vgf'
+                            # 'Maob', 'Maoa',  'Tph2' ,
+                            # "Pdyn", "Pcsk1n", "Folh1", 'Ache',  'Slc6a4',
                             )
 
+p4_Glut_GABA <- c('Slc17a7', 'Slc17a6', 'Gad1', 'Gad2')
 
-p4_SYN_exicitatory_LIT <- c('Camk2a', 'Syp', 'Dlg1', 'Dlg3', 'Dlg4', 'Gria1', 'Gria2', 'Gria3', 
-                            'Gria4', 'Grin1', 'Grin2a', 'Grin2b', 'Arc', 'Slc17a7', 'Grm1',
-                            'Cacng3', 'Gripap1', 'Cacng2') 
+p4_allen_v2 <- c('Gad2', 'Slc17a7',  'Lamp5', 'Sncg', 'Vip', 'Sst', 'Pvalb')
+
+p4_SynDive <- c('Camk2a', 'Gad2', 'Sst', 'Npy', 'Pvalb', 'Syn1', 'Vip')
+
+p4_syn_all <- c('Gria1', 'Gria2', 'Gria3', 'Gria4', 'Grin1', 'Grin2a', 'Grin2b', 'Grm1',
+                'Cacng2', 'Cacng3',
+                'Dlg1', 'Dlg2', 'Dlg3', 'Dlg4', 'Shank1', 'Shank2', 'Shank3', 'Homer1',
+                'Dlgap1', 'Akap5', 'Akap7', 'Gripap1', 'Fam81a',
+                'Nwd2', 'Mpp3', 'Sdcbp2', 'Lzts1', 'Afdn',
+                'Camk2a', 'Camk2b', 'Prkcz', 'Syngap1',
+                # 'Arc', 'Nptx2', 'Nrn1',
+                # 'Nrxn1', 'Nrxn2', 'Nrxn3', 'Nlgn1', 'Nlgn2', 'Nlgn3',
+                # 'Lgi1', 'Adam22', 'Adam23', 'Kcna1',
+                'Actn1', 'Actn3', 'Actn4', 'Fscn1',
+                'Syp', 'Syn1', 'Slc17a7',
+                'Gphn', 'Gad2')
+
+p4_PSD_activity <- c('Prkcz', 'Nptx2', 'Arc', 'Nrn1')
+
+p4_kinase_phospha_reg <- c('Camk2a', 'Camk2b', 'Prkcz')
+
+p4_additional <- c('Nwd2', 'Mpp3', 'Sdcbp2', 'Fam81a', 'Nptx2', 'Lzts1' , 'Afdn')
                    
-p4_SYN_Nrxn_Nlgn <- c('Nrxn1', 'Nrxn2', 'Nrxn3', 'Nlgn1', 'Nlgn2', 'Nlgn3')
+#'Nlgn2'
+p4_SYN_Nrxn_Nlgn <- c('Nrxn1', 'Nrxn2', 'Nrxn3', 'Nlgn1', 'Nlgn3', 
+                      'Lgi1','Adam22', 'Dlg4', 'Adam23')
 
-p4_SYN_lgi_adam <- c('Kcna1',  'Adam22', 'Adam23',  'Lgi1',   'Cacng2', 'Dlg4', 
-              'Gria1', 'Gria2', 'Gria3', 'Gria4')
+p4_SYN_lgi_adam <- c('Kcna1',  'Adam22', 'Adam23',  'Lgi1', 'Dlg4', 
+                     'Cacng2', 'Cacng3', 'Cacng8'
+                     # 'Gria1', 'Gria2', 'Gria3'
+                     )
+
+p4_additional <- c('Nwd2', 'Mpp3', 'Sdcbp2', 'Fam81a', 'Nptx2', 'Lzts1' , 'Afdn')
+
+p4_out_growth <- c('Fscn1', 'Dpysl5', 'Tubb2b', 'Actn1', 
+                   'Rtn4' , 'Synpo',  'Actn4', 'Mapre1' )
+
+
+# 'Fscn1',
+
+p4_adhesion <- c('Pcdh17', 'Cdh13', 'Pcdhb1', 'Chl1', 'Efnb3',  'Sowaha', 'Actl6a',
+                 'Ankrd7', 'Itgbl1', 'Arhgap39' )
+
+p4_EE_adhesion <- c('Plxnb2', 'Plxnc1', 'Plxna1', '	Pcdh17','')
+
+p4_Heo_LLP <- c('Tubb2a', 'Rras2', 'Sh3gl3', 'Dpysl5', 'Dpysl3', 'Prka2b')
+
+#  'Slc17a7' - vGlut1, 'Slc32a1' - vGat , 'Slc6a3' - DAT
+vanOostrum_syn_pairs <- c('Syt12', 'Syt2',  'Sv2b', 'Sv2c',
+                          'Rab3a', 'Rab3b', 'Magi1', 'Magi2',
+                          'Fkbp1a', 'Fkbp4', 'Diras1', 'Diras2',
+                          'Cadps', 'Cadps2', 'Cacna2d1', 'Cacna2d2',
+                          'Atp1a1', 'Atp1a3', 'Atp2a2',
+                          'Arhgap35', 'Arhgap39', 'Ank1', 'Anks1b',
+                          'Camk2a', 'Slc17a7',  'Gad2', 'Slc32a1' )
+
+p4_syn_all <- c('Cacng2', 'Cacng3', 'Cacng8', 'Gria1', 'Gria2', 'Gria3', 'Gria4', 'Gripap1',
+                'Cnih2', 'Cnih3', 'Lrrtm4', 'Olfm1', 'Olfm2', 'Olfm3', 'Prrt1', 'Prrt2',
+                'Grin1', 'Grin2a', 'Grin2b', 'Grm1', 'Lrrc7', 'Nos1', 'Syngap1',
+                'Akap5', 'Akap7', 'Dlg1', 'Dlg2', 'Dlg3', 'Dlg4', 'Mpp3',
+                'Dlgap1', 'Dlgap2', 'Dlgap4', 'Homer1', 'Shank1', 'Shank2', 'Shank3',
+                'Camk2a', 'Camk2b', 'Camk2d', 'Camk2g', 'Prkcb', 'Prkcg', 'Prkcz',
+                'Afdn', 'Caskin1', 'Fam81a', 'Lzts1', 'Nwd2', 'Sdcbp2', 'Sipa1l1',
+                'Arc', 'Nptx2', 'Nrn1', 'Syn1', 'Syp')
+
+
+# p4_nav <- c('Rtn4' ,'Nav1' ,'Negr1', 'Cdc42', 'Ccdc120', 'Lgi1', 'Adam22', 'Dlg4',
+#             'Nrxn1', 'Nrxn2', 'Nrx3', 'Nlgn1', 'Nlgn2', 'Nlgn1')
+
+p4_nav <- c('Rtn4', 'Dpysl5', 'Fscn1', 'Actn4', 'Lgi1', 'Adam22', 'Dlg4')
+
+
+p4_SYN_Nrxn_Nlgn <- c('Lgi1', 'Adam22', 'Adam23', 'Dlg4', 'Nrxn1', 'Nrxn2', 'Nrxn3', 'Nlgn1', 'Nlgn3')
+
+p4_GABA_general <- c('Gabrg2', 'Gabra5',  'Slc32a1', 'Slc6a1', 
+                  'Gad1', 'Gad2',  'Nlgn2', 'Gphn')
 
 
 # 'Fscn1', 'Mpp3', 'Shank1',
@@ -302,35 +400,136 @@ p4_SYN_lgi_adam <- c('Kcna1',  'Adam22', 'Adam23',  'Lgi1',   'Cacng2', 'Dlg4',
 ```
 
 ```{r}
+
+```
+
+### P5
+
+```{r}
+
+p5_ECM_PNN <- c('Hapln1', 'Hapln2', 'Vcan', 'Hapln4', 'Ncan', 'Bcan')
+
+p5_blood <- c('Gc', 'Apoc1', 'Apoc3', 'Mug1', 'Ahsg', 'Ambp', 'Hpx', 'C3')
+
+p5_myelin <- c('Lingo1', 'Mbp', 'Mog', 'Mag', 'Plp1', 'Nfasc')
+## Atrocytes
+## Slc1a3 = EAAT1 | Slc1a2 = EAAT2 |Cxadr?
+# p5_astro <- c('Aldh1l1', 'Gfap', 'Slc1a2', 'Slc1a3', 'S100a1', 'Vim',
+#               'Tnc', 'Ndrg2', 'Serpina3n', 'Aqp4',  'S100b')
+
+# p5_astro_micro <- c('Aldh1l1', 'Gfap', 'Slc1a2', 'Slc1a3', 'S100a1', 'Vim',
+#                     'Tnc', 'Ndrg2', 'Serpina3n', 'Aqp4',  'S100b',
+#                     'Serpina3l', 'C3', 'CD200', 'Cx3cl1', 'C1qa', 'Aif1', 'Cd68',
+#                     'Ilf3', 'Il36a')
+
+p5_astro_micro <- c('Aldh1l1', 'Gfap', 'S100b', 'Aqp4', 'Ndrg2',  # astrocytes
+                    'Slc1a2', 'Slc1a3',                          # astrocyte glutamate uptake
+                    'Vim', 'Serpina3n',            # reactive / A3 family
+                    'Aif1', 'Cd68',                              # microglia
+                    'C1qa', 'C3',                                # eat me
+                    'Cd200', 'Cx3cl1', 'Cd47', 'Sirpa')                           # don't eat me / neuron signal
+
+
+#Aif1 - Iba1 / Cst3 = Cystalin 3 |
+p5_microglia <- c('Cd68', 'Cd44', 'C3', 'Cx3cl1', 'P2ry12', 'C1qa', 'Aif1', 'Cst3', 'Cd200', 'Tnc')
+
+
+##___________________________________________
+p5_ECM_PNN   <- c('Acan', 'Bcan', 'Ncan', 'Vcan', 'Hapln1', 'Hapln2', 'Hapln4', 'Tnr')
+
+# p5_blood     <- c('Albfm1', 'Alb', 'Hbb', 'Gc', 'Apoc3', 'Ahsg', 'Hpx', 'Ambp', 'Mug1')
+p5_blood     <- c('Alb', 'Hbb', 'Apoe', 'Fgb', 'C3', 'Bsg', 'Slc2a1', 'Afm', 'S100a1')
+
+p5_vascular <- c('Bsg', 'Slc2a1', 'Slco1c1', 'Abcb1', 'Podxl', 'Cav1', 'Hspg2', 'Anpep', 'Plg')
+
+p5_myelin    <- c('Mbp', 'Plp1', 'Mog', 'Mag', 'Mobp', 'Omg',  'Lingo1', 'Nfasc')
+
+p5_axon_myelin <- c('Nfasc', 'Cntn1', 'Cntnap1', 'Cntn2', 'Cntnap2', 'Lingo1', 'Rtn4', 'Rtn4r')
+
+# p5_astro <- c('Aldh1l1', 'Gfap', 'Slc1a2', 'Slc1a3', 'Aqp4', 'Gja1', 'Glul', 'Ndrg2')
+
+# p5_microglia <- c('Aif1', 'P2ry12', 'Csf1r', 'Hexb', 'C1qa', 'C1qb', 'Cd68', 'Ctss')
+
+
+```
+
+filter(gene %in% p5_microglia) %\>%
+
+```{r}
+p5_order <- c('Aldh1l1', 'Gfap', 'S100b', 'Aqp4', 'Ndrg2', 'Slc1a2', 'Slc1a3', 'Vim',  # astrocytes
+              'Aif1', 'Cd68',                                                                        # microglia
+              'C1qa', 'C3',                                                                          # eat me
+              'Cd200', 'Cd47', 'Sirpa', 'Cx3cl1')                                                    # don't eat me
+
+p5_order <- c('Gfap', 'Ndrg2', 'Aldh1l1', 'Slc1a2', 'Slc1a3',  # astrocytes
+              'Aif1', 'Cd68', 'C3', 'Cd200')                                                    # don't eat me
+
+mapped_psum$gene <- factor(mapped_psum$gene, levels = p5_order)  # swap `dat$gene` for your column
+
+
 selected_psums <- mapped_psum %>%
   
   mutate(Condition = forcats::fct_reorder(Condition, PND)) %>% # reoder by PND (no)
-  # mutate(Cohort = forcats::fct_relevel(Cohort, "4", "3b", "3a")) %>%
 
-  # filter(str_detect(Keywords, regex("Growth factor", ignore_case = TRUE))) %>%
-    # filter(gene %in%  calcium_prots) %>%
-  # 
-  # filter(grepl("^Grin1|Grin2|Camk2|Camk4|Calm|Ryr2|Cacng|Prkar2b|Prkaca|Prkac|Gnb14|Slc8", gene)) %>%
 
-  # filter(str_detect(Keywords, regex("Growth factor", ignore_case = TRUE))) %>%
   
+  
+  
+  #filter(gene %in%  p1_NTS_ntroph_grwf) %>%
 
-  # filter( #gene %in% c("Camk2a") | #glutamate
-  #        grepl("^Gria|^Grin|^Grm|Grik|Slc17a6|Slc17a7|Slc17a8|Cacng|Reln|^Htr", gene)) %>%
+  ##__p2___
+  # filter(gene %in% p2_Ub_L_DUBs) %>%
+
+  
+  ##_p3________________________
+  # filter(gene %in%  p3_EM_oxphos) %>%
+  # filter(gene %in%  p3_EM_lipids_EE_listed) %>%
+  # filter(gene %in%  p3_EM_sterol) %>%
+  # filter(gene %in% p3_EM_EE_lipids) %>%
+  # filter(gene %in% p3_EM_cholesterol) %>%
+  
+  
+  ##_p4_synaptic___________________________
+  # filter(gene %in%  p4_SYN_presynaptic) %>%
+ # filter(gene %in%  p4_SYN_electro) %>%
+  
+  # filter(gene %in% p4_SynDive) %>%
+  # filter(gene %in% p4_PSD_set) %>%
+    # filter(gene %in% p4_SYN_neuropep) %>%
+  # filter(gene %in% p4_PSD_activity) %>%
+
+  # filter(gene %in%  p4_SYN_neuropep_large) %>%
+  # filter(gene %in% p4_allen_v2 ) %>%
+   # filter(gene %in%  p4_Glut_GABA ) %>%
+  # filter(gene %in% p4_glutamate) %>%
+  # filter(gene %in% p4_GABA_general) %>%
+
+  # # filter(gene %in% p4_kinase_phospha_reg) %>%
+  # filter(gene %in% p4_PSD_scaffold) %>%
+  # filter(gene %in% p4_additional) %>%
+  # filter(gene %in% p4_out_growth) %>%
+  
+  # filter(gene %in% p4_adhesion) %>%
+
+  # filter(gene %in%  p4_SYN_exicitatory_LIT) %>%
+  # filter(gene %in% p4_syn_all) %>%
+  
+  # filter(gene %in% p4_Heo_LLP) %>%
+  # filter(gene %in% vanOostrum_syn_pairs) %>%
+  # # filter(gene %in%  p4_SYN_lgi_adam) %>%
+ # filter(gene %in%  p4_SYN_Nrxn_Nlgn) %>%
+  
+    # filter(gene %in%  p4_nav) %>%
     # 
 
-  filter(gene %in%  p1_NTS_ntroph_grwf) %>%
-    # filter(gene %in%  p3_EM_oxphos) %>%
-    # filter(gene %in%  p3_EM_sterol) %>%
-
-  # filter(gene %in%  p4_SYN_presynaptic) %>%
-  # filter(gene %in%  p4_SYN_electro) %>%
-  # filter(gene %in%  p4_SYN_neuropep) %>%
-  # filter(gene %in%  p4_SYN_neuropep_large) %>%
-  # filter(gene %in%  p4_SYN_exicitatory_LIT) %>%
-  # filter(gene %in%  p4_SYN_lgi_adam) %>%
-    # filter(gene %in%  p4_SYN_Nrxn_Nlgn) %>%
-
+  
+  ##_p5_Other_cells_____________________________________
+  # filter(gene %in% p5_ECM_PNN) %>%
+  # filter(gene %in% p5_blood) %>%
+  # filter(gene %in% p5_myelin) %>%
+  # filter(gene %in% p5_astro) %>%
+  # filter(gene %in% p5_microglia) %>%
+  filter(gene %in% p5_order) %>%
 
   ##_(づ ◕‿◕ )づ  ____Synaptic Adhesion
   # filter(grepl("^Nrxn|Nlgn", gene)) %>% # Neurexins (+Cntnap) & Neuroligins
@@ -385,7 +584,7 @@ selected_psums <- mapped_psum %>%
   ggrastr::geom_point_rast(size = .3, shape = 1, stroke = .3, alpha = 0.5,
                 position = position_jitterdodge(dodge.width = 0.4, jitter.width = 0.2),
                             raster.dpi = getOption("ggrastr.default.dpi", 330)) +
-  
+
   scale_fill_manual(values = c("#66A61EFF", "#E6AB02FF")) + # housing colors
   # scale_alpha_manual(values = c(.7,.75)) +
   scale_color_manual(values = c("#d33682", "#268bd2"),
@@ -393,11 +592,217 @@ selected_psums <- mapped_psum %>%
   # guides(y.sec = 'axis') + # adds 2nd y axis (right side)
   scale_y_continuous(labels = label_number(accuracy = 0.1), # 1dp
                      expand = expansion(mult = c(0.05, 0.1))) +
+    #ylim(c(6,8)) +
+
   scale_x_discrete(labels = function(x) sub("^[^\n]+\n", "", x)) + # removes extra YNG OLD bit
   # facet_wrap(~reorder(gene, rank), ncol =6, scale = "free_y") +
-    facet_wrap(~gene, ncol =7, scale = "free_y") +
+   facet_wrap(~gene, ncol =8, scale = "free_y") +
+  #    facet_wrap(~gene, ncol =8) +
     theme_bw() +
   my_psum_facet_theme 
 
-selected_psums
+selected_psums 
+```
+
+```{r}
+plot_grid(p4_glutamate_plot, p4_scaffolds_plot, ncol = 1,
+          rel_heights = c(.6, 1), labels = c('a', 'b'), label_size = 11, color = "grey10")
+```
+
+------------------------------------------------------------------------
+
+```{r}
+p4_syn_sets <- list(
+  # ---- Excitatory ----
+  #E1a_AMPA_TARP         = c('Cacng2', 'Cacng3', 'Cacng8', 'Gria1', 'Gria2', 'Gria3', 'Gria4', 'Gripap1'),
+  #E1b_AMPA_auxiliary    = c('Cnih2', 'Cnih3', 'Lrrtm4', 'Olfm1', 'Olfm2', 'Olfm3', 'Prrt1', 'Prrt2'),
+  #E2_NMDA_mGlu          = c('Grin1', 'Grin2a', 'Grin2b', 'Grm1', 'Lrrc7', 'Nos1', 'Syngap1'),
+  #E3_MAGUK              = c('Akap5', 'Akap7', 'Dlg1', 'Dlg2', 'Dlg3', 'Dlg4', 'Mpp3'),
+  #E4_SAPAP_Shank_Homer  = c('Dlgap1', 'Dlgap2', 'Dlgap4', 'Homer1', 'Shank1', 'Shank2', 'Shank3'),
+  #E5_kinase             = c('Camk2a', 'Camk2b', 'Prkcb', 'Prkcg', 'Prkcz'),
+  #E6_PSD_other          = c('Afdn', 'Caskin1', 'Fam81a', 'Lzts1', 'Nwd2', 'Sdcbp2', 'Sipa1l1'),
+  # E6b_IEG_presyn        = c('Arc', 'Nptx2', 'Nrn1', 'Syn1', 'Syp', )
+  
+  # E4_SAPAP_Shank_Homer  = c('Dlgap1', 'Dlgap2', 'Dlgap3', 'Dlgap4', 'Shank1', 'Shank2', 'Shank3', 'Homer1'),
+  # E5_kinase_phosphatase = c('Camk2a', 'Camk2b', 'Camk2d', 'Camk2g', 'Prkcz', 'Prkcg', 'Ppp1r9a', 'Ppp1r9b'),
+  # E6_PSD_other          = c('Fam81a', 'Nwd2', 'Sdcbp2', 'Lzts1', 'Sipa1l1', 'Caskin1', 'Afdn'),
+  # E7_actin_structural   = c('Actn1', 'Actn2', 'Baiap2', 'Actn4', 'Fscn1', 'Dbn1', 'Synpo'),
+  # E8_actin_reg_cadherin = c('Kalrn', 'Baiap2', 'Cyfip2', 'Wasf1', 'Sorbs2', 'Cdh2', 'Ctnnb1', 'Ctnnd2')
+  # E9_Nrxn_Nlgn_LGI1     = c('Nrxn1', 'Nrxn2', 'Nrxn3', 'Nlgn1', 'Nlgn3', 'Lgi1', 'Adam22', 'Adam23'),
+  # ---- Inhibitory ----
+  # I_GABA = c('Arhgef9', 'Cdh13', 'Gabra1', 'Gabrg2', 'Gphn', 'Iqsec3', 'Nlgn2', 'Slc12a5'),
+  #I_GABA = c('Arhgef9', 'Gabra1', 'Gabrg2', 'Gad2', 'Gphn', 'Iqsec3', 'Slc12a5', 'Nlgn2')
+  
+  
+  p5_ECM_PNN   <- c('Acan', 'Bcan', 'Ncan', 'Vcan', 'Hapln1', 'Hapln2', 'Hapln4', 'Tnr'),
+  
+  # p5_blood     <- c('Alb', 'Hbb', 'Gc', 'Apoc3', 'Ahsg', 'Hpx', 'Ambp', 'Mug1'),
+  p5_blood     <- c('Alb', 'Hbb'),
+  p5_vascular <- c('Bsg', 'Slc2a1', 'Slco1c1', 'Abcb1', 'Podxl', 'Cav1', 'Hspg2', 'Anpep'),
+  p5_myelin    <- c('Mbp', 'Plp1', 'Mog', 'Mag', 'Mobp', 'Cnp', 'Cldn11', 'Ugt8'),
+  p5_axon_myelin <- c('Nfasc', 'Cntn1', 'Cntnap1', 'Cntn2', 'Cntnap2', 'Lingo1', 'Rtn4', 'Rtn4r'),
+  
+  p5_astro <- c('Aldh1l1', 'Gfap', 'Slc1a2', 'Slc1a3', 'Aqp4', 'Gja1', 'Glul', 'Ndrg2'),
+  
+  # p5_microglia <- c('Aif1', 'P2ry12', 'Csf1r', 'Hexb', 'C1qa', 'C1qb', 'Cd68', 'Ctss'),
+  p5_eat_me     <- c('C1qa', 'C1qb', 'C3', 'C4b', 'Calr', 'Lrp1', 'Mertk', 'Megf10'),
+  
+  p5_dont_eat_me <- c('Cd47', 'Sirpa', 'Cd200', 'Cx3cl1', 'Csmd1', 'Cd59', 'Clu', 'B2m')
+  
+  
+  
+  
+)
+
+p4_syn_all <- unlist(p4_syn_sets, use.names = FALSE)   # 111 genes
+
+
+p4_top_sets <- list(
+  glutamate_receptors_TARPs = c('Gria3', 'Gria4', 'Grin1', 'Grin2a', 'Grin2b', 'Grm1', 'Cacng2', 'Cacng3'),
+  MAGUK_AKAP                = c('Dlg1', 'Dlg3', 'Dlg4', 'Mpp3', 'Akap5', 'Akap7'),
+  SAPAP_Shank_Homer         = c('Dlgap1', 'Shank1', 'Shank3', 'Homer1', 'Lrrc7'),
+  other_PSD_scaffold        = c('Sdcbp2', 'Fam81a', 'Nwd2', 'Afdn', 'Lzts1', 'Sipa1l1'),
+  kinase_signalling         = c('Prkcg', 'Camk2b', 'Ppp1r9a', 'Kalrn', 'Nos1'),
+  actin                     = c('Actn1', 'Actn4', 'Fscn1', 'Dbn1', 'Synpo', 'Baiap2'),
+  excitatory_adhesion       = c('Nrxn1', 'Nrxn2', 'Nrxn3', 'Nlgn3', 'Cdh2', 'Ctnnb1'),
+  LGI1_Kv1_activity_presyn  = c('Lgi1', 'Adam22', 'Kcna1', 'Nrn1', 'Nptx2', 'Slc17a7'),
+  GABA_receptors_signalling = c('Gabrg2', 'Gabrd', 'Gabrb3', 'Slc12a5',
+                                'Iqsec3', 'Arhgef9', 'Srgap2', 'Arhgap32'),
+  GABA_adhesion             = c('Cdh13', 'Cdh12', 'Dag1', 'Slitrk3', 'Igsf9b', 'Igsf21', 'Sema4d', 'Grid1')
+)
+
+p4_top_all <- unlist(p4_top_sets, use.names = FALSE)   # 64 genes
+```
+
+```{r}
+
+gene_order <- unlist(p4_syn_sets, use.names = FALSE)   # <- NEW: set order for facets
+
+# gene_order <- unlist(p4_top_sets, use.names = FALSE)
+
+
+selected_psums <- mapped_psum %>%
+  
+  mutate(Condition = forcats::fct_reorder(Condition, PND)) %>% # reoder by PND (no)
+
+
+  
+  #filter(gene %in%  p1_NTS_ntroph_grwf) %>%
+
+  ##__p2___
+  # filter(gene %in% p2_Ub_L_DUBs) %>%
+
+  
+  ##_p3________________________
+  # filter(gene %in%  p3_EM_oxphos) %>%
+  # filter(gene %in%  p3_EM_lipids_EE_listed) %>%
+  # filter(gene %in%  p3_EM_sterol) %>%
+  # filter(gene %in% p3_EM_EE_lipids) %>%
+  # filter(gene %in% p3_EM_cholesterol) %>%
+  
+  
+  ##_p4_synaptic___________________________
+  # filter(gene %in%  p4_SYN_presynaptic) %>%
+ # filter(gene %in%  p4_SYN_electro) %>%
+  
+  # filter(gene %in% p4_SynDive) %>%
+  # filter(gene %in% p4_PSD_set) %>%
+    # filter(gene %in% p4_SYN_neuropep) %>%
+  # filter(gene %in% p4_PSD_activity) %>%
+
+  # filter(gene %in%  p4_SYN_neuropep_large) %>%
+  # filter(gene %in% p4_allen_v2 ) %>%
+   # filter(gene %in%  p4_Glut_GABA ) %>%
+  # filter(gene %in% p4_glutamate) %>%
+
+  # # filter(gene %in% p4_kinase_phospha_reg) %>%
+  # filter(gene %in% p4_PSD_scaffold) %>%
+  # filter(gene %in% p4_additional) %>%
+  # filter(gene %in% p4_out_growth) %>%
+  
+
+  # filter(gene %in%  p4_SYN_exicitatory_LIT) %>%
+  filter(gene %in% gene_order) %>%                          # <- CHANGED
+  mutate(gene = factor(gene, levels = gene_order)) %>%      # <- NEW: facets follow set order
+  
+  # filter(gene %in% p4_Heo_LLP) %>%
+  # filter(gene %in% vanOostrum_syn_pairs) %>%
+  # filter(gene %in%  p4_SYN_lgi_adam) %>%
+    # filter(gene %in%  p4_SYN_Nrxn_Nlgn) %>%
+
+
+  ##_(づ ◕‿◕ )づ  ____Synaptic Adhesion
+  # filter(grepl("^Nrxn|Nlgn", gene)) %>% # Neurexins (+Cntnap) & Neuroligins
+  # filter(grepl("Lgi1|Lgi2|Lrrc7|Adam11|Adam22", gene)) %>% # LGI-ADAM
+  # filter(grepl("Netrin", description)) %>% # Netrins (Unc5a-5d | Dcc| Ntng)
+  # filter(grepl("^Plxn", gene)) %>%
+  # filter(grepl("^Pcdhb1|Pcdh9|Pcdh17|Cdh11|Cdh13|Ctnnd1|Ctnna2|Ctnnb1", gene)) %>%
+  # filter(grepl("^Pcdhb1|Pcdh17|Cdh11|Cdh13|Ctnnd1|Ctnna2", gene)) %>%
+  # filter(grepl("^Epha4|Ephb2|Efnb3|Ncam1|Ncam2|Chl1|Nfasc", gene)) %>%
+  ## (／ロ°)／
+  
+  ## (／ロ°)／
+  
+
+  
+  ggplot(aes( # ggplot aes
+    x = interaction(Age, Housing,
+    # x = interaction(Age, Cohort, Housing,                 
+                    sep = "\n", # space
+                    lex.order = TRUE),
+    y = Abundance,
+    fill = Housing, color = Sex)) +
+  
+
+  geom_text(aes(x = 3.65, y = Inf, label = crank), color ="grey10", alpha = 0.7,
+            vjust = 2, size = 2.3, stat = "unique") + # stat unq, otherwise fuzzy!
+  
+  geom_rect(data = data.frame(xmin = -Inf, xmax = 2.5),
+            aes(xmin = xmin, xmax = xmax, ymin = -Inf, ymax = Inf),
+            fill = "#BFBBD5", color = "grey60", linewidth = 0.02,      # <- CHANGED (linewidth moved here)
+            alpha = 0.1, inherit.aes = FALSE) +
+  geom_rect(data = data.frame(xmin = 2.5, xmax = Inf),
+            aes(xmin = xmin, xmax = xmax, ymin = -Inf, ymax = Inf),
+            fill = "burlywood", color = "grey70", linewidth = 0.02,    # <- CHANGED (linewidth moved here)
+            alpha = 0.1, inherit.aes = FALSE) +
+  
+
+  
+  annotate("text", x = .99,   y = -Inf, label = "YNG", vjust = -0.62, size = 2,
+           fontface = "italic", color = "#BFBBD5", alpha =0.9) +
+  annotate("text", x = 3.05, y = -Inf, label = "OLD",   vjust = -0.62, size = 2,
+           fontface = "italic", color = "burlywood", alpha =0.9) +
+  
+  
+  
+  
+  geom_boxplot(width = 0.5, size = 0.6, median.linewidth = .45, linewidth = 0.2,
+               position = position_dodge(width = 0.7),
+               outlier.shape = NA,
+               color = "grey10", alpha = 0.85) +
+  stat_summary(fun=mean, geom="point", position = position_dodge(width = 0.7),
+               shape=4, size = 1.1, stroke = 0.3, color ="grey10") +
+  
+  ggrastr::geom_point_rast(size = .3, shape = 1, stroke = .3, alpha = 0.5,
+                position = position_jitterdodge(dodge.width = 0.4, jitter.width = 0.2),
+                            raster.dpi = getOption("ggrastr.default.dpi", 330)) +
+
+  scale_fill_manual(values = c("#66A61EFF", "#E6AB02FF")) + # housing colors
+  # scale_alpha_manual(values = c(.7,.75)) +
+  scale_color_manual(values = c("#d33682", "#268bd2"),
+                     name = "Sex (Year)") +
+  # guides(y.sec = 'axis') + # adds 2nd y axis (right side)
+  scale_y_continuous(labels = label_number(accuracy = 0.1), # 1dp
+                     expand = expansion(mult = c(0.05, 0.1))) +
+    #ylim(c(6,8)) +
+  scale_x_discrete(labels = function(x) sub("^[^\n]+\n", "", x)) + # removes extra YNG OLD bit
+  # facet_wrap(~reorder(gene, rank), ncol =6, scale = "free_y") +
+   facet_wrap(~gene, ncol =8, scale = "free_y") +
+  #    facet_wrap(~gene, ncol =8) +
+    theme_bw() +
+  my_psum_facet_theme 
+
+selected_psums 
+
+# ggsave("p4_syn_sets_psums.pdf", selected_psums, width = 16, height = 28, units = "in")   # <- NEW
 ```

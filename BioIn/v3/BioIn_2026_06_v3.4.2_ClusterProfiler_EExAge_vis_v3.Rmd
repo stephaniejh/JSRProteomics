@@ -34,6 +34,7 @@ library(cowplot) # plot_grid
 
 library(readxl)
 library(writexl) # for excel tab export
+library(readr)
 library(ggvenn) # vennys (old ones)
 library(scales) #label_wrap text break in lolliplots
 library(ggh4x)
@@ -162,6 +163,10 @@ HM_tibs_df_6_lvls = c("H_EE_vs_SH",
 HM_tibs_df_6$Label <- factor(HM_tibs_df_6$Label,
                              levels = HM_tibs_df_6_lvls)
 
+```
+
+```{r}
+# write_excel_csv(HM_tibs_df, "output/gsea_results/df/2026_11_19_full_MSigDB_Hallmarks_GSEA_tibs_df_v3-4-2_wCat_4PhD.csv")
 ```
 
 ```{r}
@@ -341,7 +346,7 @@ Msig_HM_volcano_list <-  vector(mode = "list")
 
 ```{r}
 # output directory | if na will create
-MSig_HM_out_dir <- "output/plots/2026_10/MSig_HM_map_vol"
+MSig_HM_out_dir <- "output/plots/2026_11/MSig_HM_map_vol"
 if (!dir.exists(MSig_HM_out_dir)) dir.create(MSig_HM_out_dir, recursive = TRUE)
 ```
 
@@ -547,14 +552,14 @@ for(hm in Msig_HM_POI) {
     # _____________________________________
   # 4 - PRINT OUT PLOTS - all
   ggsave(
-    filename = file.path(MSig_HM_out_dir, paste0("2026_10_", hm, "_map_vol.pdf")),
+    filename = file.path(MSig_HM_out_dir, paste0("2026_11_", hm, "_map_vol.pdf")),
     plot = vol_plot,
     width = 7.6, height = 1.9, units = "in",
     device = cairo_pdf
   )
 
   ggsave(
-    filename = file.path(MSig_HM_out_dir , paste0("2026_10_", hm, "_map_vol.png")),
+    filename = file.path(MSig_HM_out_dir , paste0("2026_11_", hm, "_map_vol.png")),
     plot = vol_plot,
     width = 7.6, height = 1.9, units = "in",
     dpi = 330

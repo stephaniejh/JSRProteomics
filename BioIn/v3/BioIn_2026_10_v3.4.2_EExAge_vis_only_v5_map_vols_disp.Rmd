@@ -407,14 +407,17 @@ plot_grid(kegg_volcano_list$rno05010, #Alzheimer(rno05010)
 ```
 
 ```{r}
-plot_grid(p3_reactome_volcano_list$REACTOME_MITOCHONDRIAL_TRANSLATION,
-          p3_reactome_volcano_list$REACTOME_MITOCHONDRIAL_BIOGENESIS,
-          p3_reactome_volcano_list$REACTOME_MITOCHONDRIAL_PROTEIN_DEGRADATION,
-          p3_reactome_volcano_list$REACTOME_MITOCHONDRIAL_PROTEIN_IMPORT,
-          p3_reactome_volcano_list$REACTOME_MITOCHONDRIAL_CALCIUM_ION_TRANSPORT,
-          ncol = 1, labels = c("a","b","c", "d", "e"),
-          label_colour = "grey10", label_size = 11)
+plot_grid(
+  # p3_reactome_volcano_list$REACTOME_MITOCHONDRIAL_TRANSLATION,
+  p3_reactome_volcano_list$REACTOME_MITOCHONDRIAL_BIOGENESIS,
+  # p3_reactome_volcano_list$REACTOME_MITOCHONDRIAL_PROTEIN_DEGRADATION,
+  kegg_volcano_list$rno04137, # rno04137(mitophagy)
+  # p3_reactome_volcano_list$REACTOME_MITOCHONDRIAL_PROTEIN_IMPORT,
+  p3_reactome_volcano_list$REACTOME_MITOCHONDRIAL_CALCIUM_ION_TRANSPORT,
+  ncol = 1, labels = c("a","b","c", "d", "e"),
+  label_colour = "grey10", label_size = 11)
 #2026_11_01_p3_5_EM_REACT_other_mitochondria_map_vol
+#2026_11_20_p3_3_EM_REACT_other_mitochondria_map_vol
 ```
 
 ### Lipids

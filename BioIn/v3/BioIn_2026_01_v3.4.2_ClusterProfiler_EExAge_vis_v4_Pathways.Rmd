@@ -32,6 +32,7 @@ set.seed(123) # for reproducibility
 # Load Packages 
 library(tidyverse) # for dplyr, ggplot, stringr, readr, purrr, tibble, tidyr etc 
 library(readxl)
+library(readr)
 library(clusterProfiler) #GSEA includes gsea, enrichplot etc.
 # library(org.Rn.eg.db) # Rat genome anno pack- incl. AnnotationDbi
 library(msigdbr) # MSigDB gene sets
@@ -246,6 +247,12 @@ REACT_tibs_df <- map_dfr(
   
   
   
+```
+
+```{r}
+# write_excel_csv(KEGG_tibs_df, "output/gsea_results/df/2026_11_19_full_KEGG_tibs_df_v3-4-2_df_w_cat_anno_4_PhD.csv")
+
+# write_excel_csv(REACT_tibs_df, "output/gsea_results/df/2026_11_19_full_REACTOME_tibs_df_v3-4-2_df_4_PhD.csv")
 ```
 
 ### Filter df for 6 comparisons (+ arrange levels & shorten some names)
@@ -1768,7 +1775,7 @@ reactome_volcano_list <-  vector(mode = "list")
 REACT_POI_all <- unique(REACT_tibs_df_6$ID) # all 311
 
 # output directory | if na will create
-react_out_dir <- "output/plots/2026_09/react_map_vol"
+react_out_dir <- "output/plots/2026_11/react_map_vol"
 if (!dir.exists(react_out_dir)) dir.create(react_out_dir, recursive = TRUE)
 ```
 
@@ -1781,10 +1788,11 @@ if (!dir.exists(react_out_dir)) dir.create(react_out_dir, recursive = TRUE)
 # for(rct in p1_reactome_list) { # P1 - NT BDNF, dna rep, death, CA2+
 # for(rct in p2_reactome_list) { # P2 - Gene Expression & Protein synthesis & processing
 # for(rct in p3_reactome_list) { # P3 - MITOCHONDRIA + METABOLISM-LIPIDS+AA+CARB+NUCLEOT
-for(rct in p4_reactome_list) { # P4 - Neuron & Synapse + CC-ECM Rho 
+#for(rct in p4_reactome_list) { # P4 - Neuron & Synapse + CC-ECM Rho 
     
 # for (rct in REACT_POI) { # General 
-  
+
+for (rct in REACT_POI_all)  {
 
 # 1 - PREPARE THE DATA
   my_genes <- REACT_tibs_df_6_entrez_split %>%
@@ -1939,7 +1947,7 @@ for(rct in p4_reactome_list) { # P4 - Neuron & Synapse + CC-ECM Rho
     
     geom_text(data = path_sig_lab, # GSEA SIGNIFICANCE LABEL
               aes(label = paste0(sig_val),
-                  y = 6.20,
+                  y = 6.2,
                   x = ifelse(NES > 0, 1.525, -1.525), # side if neg or pos
                   color = NES > 0), # col - TRUE FALSE 
               size = 3.3) +
@@ -1969,31 +1977,31 @@ for(rct in p4_reactome_list) { # P4 - Neuron & Synapse + CC-ECM Rho
   
   print(vol_plot)
 
-  # _____________________________________
-  # 3 - SAVE THE PLOTS - selected in re-run
+  ## _____________________________________
+  ## 3 - SAVE THE PLOTS - selected in re-run
   # reactome_volcano_list[[rct]] <- vol_plot
   # reactome_TOP_volcano_list[[rct]] <- vol_plot
   # p1_reactome_volcano_list[[rct]] <- vol_plot
   # p2_reactome_volcano_list[[rct]] <- vol_plot
   # p3_reactome_volcano_list[[rct]] <- vol_plot
-   p4_reactome_volcano_list[[rct]] <- vol_plot
+  # p4_reactome_volcano_list[[rct]] <- vol_plot
   
-  # _____________________________________
-  # 4 - PRINT OUT PLOTS - all
-  # ggsave(
-  #   filename = file.path(react_out_dir, paste0("2026_09_", rct, "_map_vol.pdf")),
-  #   plot = vol_plot,
-  #   width = 7.6, height = 1.9, units = "in",
-  #   device = cairo_pdf
-  # )
-  # 
-  # ggsave(
-  #   filename = file.path(react_out_dir, paste0("2026_09_", rct, "_map_vol.png")),
-  #   plot = vol_plot,
-  #   width = 7.6, height = 1.9, units = "in",
-  #   dpi = 330
-  # )
-  
+  ## _____________________________________
+  ## 4 - PRINT OUT PLOTS - all
+  ggsave(
+    filename = file.path(react_out_dir, paste0("2026_11_", rct, "_map_vol.pdf")),
+    plot = vol_plot,
+    width = 7.6, height = 1.9, units = "in",
+    device = cairo_pdf
+  )
+
+  ggsave(
+    filename = file.path(react_out_dir, paste0("2026_11_", rct, "_map_vol.png")),
+    plot = vol_plot,
+    width = 7.6, height = 1.9, units = "in",
+    dpi = 330
+  )
+
   
   print(paste0("Done for ", rct))
   
