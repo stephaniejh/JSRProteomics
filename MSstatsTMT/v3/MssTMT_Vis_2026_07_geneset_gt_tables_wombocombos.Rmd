@@ -344,7 +344,7 @@ wombo_combo_tab #print
 
 ------------------------------------------------------------------------
 
-#### Allen Wang - dev markers - Wombocombo v2 
+#### Allen Wang - dev markers - Wombocombo v2
 
 <https://stackoverflow.com/questions/56810473/uniting-many-rows-into-one-r>
 
