@@ -4481,7 +4481,7 @@ tile_df <- merged_EElit_2more %>%
   group_by(Exp_type, Gene_name) %>%
   mutate(n_total = n_distinct(Author_Year)) %>%
   ungroup() %>%
-  filter(n_total >= 3)
+  filter(n_total >= 2)
 
 tile_df_list <- unique(tile_df$Gene_name)
 
@@ -4496,13 +4496,21 @@ tile_df <- tile_df %>%
          direction = factor(direction, levels = c("up", "down", "mixed")))
 
 ggplot(tile_df, aes(x = Author_Year, y = reorder(Gene_name, n_total), fill = direction)) +
-  geom_tile(color = "white", alpha = 0.7) +
+  geom_tile(color = "white", alpha = 1) +
   facet_grid(omics ~ Exp_type, scales = "free", space = "free") +
   scale_fill_manual(values = c(up = "#D0354E", down = "#267BC3", mixed = "grey55")) +
   labs(x = NULL, y = NULL, fill = "In EE") +
   theme_bw() +
   my_theme +
-  theme(axis.text.x = element_text(angle = 60, hjust = 1, size = 6))
+  theme(axis.text.x = element_text(angle = 90, hjust = 1, size = 5.5),
+        # axis.text.x = element_text(angle = 60, hjust = 1, size = 5.5),
+        axis.text.y = element_text(size = 1.5, color = "grey10"),
+        # axis.text.y = element_blank(),
+        axis.ticks = element_blank(),
+         strip.text = element_text(face = "italic", size = 7),
+        legend.key.size = unit(0.2, "cm"),
+        legend.title = element_text(size = 7),
+        legend.text = element_text(size = 7))
 ```
 
 ```{r}
@@ -4820,9 +4828,9 @@ merged_seen_in_3_EElit_gt  #print
 ```{r}
 ## TOP HITS FROM MY DATA vs LITERATURE
 
-rank_by <- "A_YNG_vs_OLD"        # or "H_EE_vs_SH"
-# rank_by <- "H_EE_vs_SH"
-top_n   <- 35
+# rank_by <- "A_YNG_vs_OLD"        # or "H_EE_vs_SH"
+rank_by <- "H_EE_vs_SH"
+top_n   <-50
 
 my_contrasts <- c("H_EE_vs_SH" = "EE vs SH", "A_YNG_vs_OLD" = "YNG vs OLD")
 needed_cols  <- c(paste0(names(my_contrasts), ".log2FC"), paste0(names(my_contrasts), ".adjp"))
@@ -4913,12 +4921,12 @@ ggplot(top_df, aes(x = Author_Year, y = gene, fill = direction, alpha = sig_leve
   }) +
   scale_fill_manual(values = c(up = "#D0354E", down = "#267BC3",
                                mixed = "grey45", "n.c." = "grey88")) +
-  scale_alpha_manual(values = c("adj. p ≤ 0.05" = 0.85, literature = 0.85,
-                                "literature (trend)" = 0.4,
-                                "literature (direction only)" = 0.2,
-                                "adj. p ≤ 0.1"  = 0.6,
-                                "adj. p ≤ 0.3"  = 0.4,
-                                "adj. p ≤ 0.5"  = 0.2,
+  scale_alpha_manual(values = c("adj. p ≤ 0.05" = 0.9, literature = 0.9,
+                                "literature (trend)" = 0.45,
+                                "literature (direction only)" = 0.25,
+                                "adj. p ≤ 0.1"  = 0.65,
+                                "adj. p ≤ 0.3"  = 0.45,
+                                "adj. p ≤ 0.5"  = 0.25,
                                 "adj. p > 0.5"  = 1),
                      breaks = c("adj. p ≤ 0.05", "adj. p ≤ 0.1", "adj. p ≤ 0.3", "adj. p ≤ 0.5",
                                 "literature (trend)", "literature (direction only)"),
@@ -4929,7 +4937,8 @@ ggplot(top_df, aes(x = Author_Year, y = gene, fill = direction, alpha = sig_leve
   labs(x = NULL, y = NULL, fill = "Direction") +
   theme_bw() +
   my_theme +
-  theme(axis.text.x = ggtext::element_markdown(angle = 60, hjust = 1, size = 6.5),
+  theme(axis.text.x = ggtext::element_markdown(angle = 60, hjust = 1, size = 7),
+        axis.text.y = element_text(size =5, color ="grey10"),
         legend.key.size = unit(0.3, "cm"),
         legend.text = element_text(size = 7))
 ```
