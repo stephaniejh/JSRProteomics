@@ -1,0 +1,5174 @@
+---
+title: "MssTMT_Vis_2026_03_lit_review_merge"
+author: "Stephanie Huang"
+date: "2026-02-15"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+- [x] 2026_07_02 - check why no p-value for perez_transcriptomics? (protein sheet has everything but not the transcriptomics sheet, although significant & other metrics there - check lit_reivew exp sheet!
+
+- [ ] 2026_07_02 - Clean up cases from manual mice sheet
+
+- [ ] 2026_07_02 - Add extras Paban, Novati, etc? Wassouf?
+
+- [ ] 2026_07_02 - Delete redundant - mapped_comp vs mapped_comp_sym
+
+Log
+
+- 2026_07_03 - Hu et al., 2013 done!
+
+```{r}
+#load packages
+library(tidyverse)
+library(gt)
+library(readxl)
+library(purrr) # for map()
+library(tidyselect) # for contains()
+library(msigdbr) # genesets
+```
+
+## Load Files
+
+You can also embed plots, for example:
+
+```{r}
+#psum
+load("input/MSstatsTMT/psum/2025_12_31_1pspg_v3.2.2_t1_EExAge_mapped_psum.rda") 
+
+#comp
+load("input/MSstatsTMT/comp/2025_12_31_1pspg_v3.2.2_t1_EExAge_mapped_comp.rda") 
+
+# uniprot rat ref proteome anno
+load("input/db/rat_ref_proteome_2025_12_13_51872x295.rda")
+
+#anno
+anno <- read_csv("input/anno/EEv&SH_F&M_TMT_anno_v3_df_b_check_sorted_2025_12_31.csv") 
+# double check later!
+
+# import
+mice_lit_re <- read_excel(
+  "input/lit_review/EE_omics_lit_review_mRNA_Proteins_with_extra_(2026_11).xlsx",
+           sheet = 'mice_proteins_mRNA')
+
+rat_lit_re <- read_excel(
+  "input/lit_review/EE_omics_lit_review_mRNA_Proteins_with_extra_(2026_11).xlsx",
+           sheet = 'rat_proteins_mRNA')
+```
+
+## Wrangle
+
+```{r}
+# trim uniprot ann
+colnames(rat_ref_proteome_2025_12_13)
+
+rat_ref_trm <- rat_ref_proteome_2025_12_13 %>% # trim ver - 18 cols
+  dplyr::select(Entry, Protein.families, Keywords,
+  Subcellular.location..CC.,
+  Activity.regulation, Catalytic.activity, Cofactor, Developmental.stage:Pathway,
+  Gene.Names)
+
+rat_ref_trm_trm <- rat_ref_trm  %>% # mini-er ver - 7 cols
+  dplyr::select(Entry, Protein.families, Keywords,
+  Subcellular.location..CC., Developmental.stage, Function..CC., Pathway)
+```
+
+```{r}
+# see lil checks in other vis folder - 
+# shorten name & clean up! 
+mapped_comp <- mapped_comp_v3.2.2_EExAge_t1 %>%
+  
+  filter(is.na(issue)) %>% # keeps rows with issue == na (so comps that are ok)
+  filter(!str_detect(log2FC, "Inf")) %>% # remove infinity/missing FC values
+  
+  # make gene label for significant! 
+  mutate(sig_g_label = if_else(adj.pvalue <= .1, gene, NA)) %>%
+  
+  # make one for no of sig up & down for each comaprison group/label
+  group_by(Label) %>%
+  mutate(sig_no_up_lab = sum(adj.pvalue < 0.05 & log2FC > 0), # up
+         sig_no_down_lab = sum(adj.pvalue < 0.05 & log2FC < 0)) %>%  #  down
+  
+  mutate(Direction = if_else(log2FC > 0, "Up", "Down")) %>%
+  mutate(Direction_2 = if_else(Direction == "Up", "\u2191", # up arrow
+                               "\u2193")) %>% # else down arrow
+  
+  mutate(protein_existence = as.character(protein_existence)) # as char so no decimal
+
+mapped_comp$Label <- factor(mapped_comp$Label,
+                            levels = c( "H_EE_vs_SH",
+                                        "HxA_EE_YNG_vs_SH_YNG",
+                                        "HxA_EE_OLD_vs_SH_OLD",
+                                        "A_YNG_vs_OLD", 
+                                        "HxA_EE_YNG_vs_EE_OLD",
+                                        "HxA_SH_YNG_vs_SH_OLD",
+                                        "HxA_EE_YNG_vs_SH_OLD",
+                                        "HxA_EE_OLD_vs_SH_YNG"))   
+
+#____________________________________
+# # check 
+# head(mapped_comp) 
+# colnames(mapped_comp)
+# dim(mapped_comp) # 64384 x 22
+# 
+# unique_check <- mapped_comp %>% 
+#   dplyr::select(Label, sig_no_down_lab, sig_no_up_lab) %>%
+#   unique() # yep matches up! 
+```
+
+```{r}
+#___________________________________________
+#Quick Counts
+direction_df <- mapped_comp %>%
+  group_by(Label) %>%
+  count(Direction) %>%
+  mutate(percent = round(n/8049*100,2))
+
+direction_df
+```
+
+## Significant Proteins Tables
+
+```{r}
+mapped_comp_2 <- mapped_comp %>%
+  left_join(rat_ref_trm,
+             by = join_by(Protein == Entry))
+```
+
+------------------------------------------------------------------------
+
+## MSigDBR Genesets
+
+Ehhh moved to MssTMT_Vis_2026_07_geneset_gt_tables_wombocombos script instead
+
+<https://igordot.github.io/msigdbr/articles/msigdbr-intro.html>
+
+```{r}
+#msigdbr_collections()
+genesets <- msigdbr(species = "rat", collection = "C2")
+genesets_KEGG <- msigdbr(species = "rat", collection = "C2", subcollection = "CP:KEGG_LEGACY")
+```
+
+```{r}
+gene_checker <- genesets %>%
+  filter(gene_symbol == "Rras2") 
+
+# RASAL1, RASAL, & Rasal1 not found in any genesets of C2 
+```
+
+```{r}
+geneset_checker <- genesets %>%
+  filter(str_detect(gs_description, regex("Neurotrophi", ignore_case = TRUE)))
+```
+
+```{r}
+KEGG_neurotrophins <- genesets %>%
+  # filter(gs_description == "Neurotrophin signaling pathway") %>%
+  filter(str_detect(gs_description,
+                    "Neurotrophin")) %>%
+  # filter(gs_description == "MAPK signaling pathway") %>%
+  # filter(gs_description == "Phosphatidylinositol signaling system") %>% # no PI3K-Akt in msig?
+  pull(gene_symbol)
+
+
+ALL_neurotrophins <- genesets %>%
+  # filter(str_detect(gs_description, regex("Neurotrophi", ignore_case = TRUE))) 
+    filter(str_detect(gs_name, regex("WP_BDNF_SIGNALING_IN_NEURODEVELOPMENT", ignore_case = TRUE))) 
+
+ALL_neurotrophins_genes <- ALL_neurotrophins %>% pull(gene_symbol)
+```
+
+### Loading controls list
+
+1.  <https://blog.cellsignal.com/choosing-a-western-blot-loading-control-cst-blog>
+2.  <https://www.bio-rad-antibodies.com/western-blot-loading-controls-antibodies.html>
+3.  <https://www.abcam.com/en-us/products/selection-guides/loading-control-selection-guide>
+
+```{r}
+gene_checklist <- c(
+  #CST 
+  'Gapdh','Hsp90aa1', 'Hsp90ab1', 'Hspa1b', 'Hspd1', 'Vcl', #whole cell/cytoplasmic
+  'Lmna', 'Lmnb1', 'Pcna', 'Tbp', 'Hdac1', 'H3-3b', 'H3c1', # nuclear
+  'Cox4i1', 'Vdac1',  #'Alb', 'Tubb2b', # mitochondrial (+HSP60)
+  'Myh10', 'Actn1', 'Tuba1b', 'Tubb3', 'Tubb5','Cfl1', 'Pfn1', 'Actb', # cytoskel
+  'Cav1', 'Atp1a1', # Plasma Membrane
+  #BIO-Rad & ABCAM
+  'Tf', # serum - Alb?
+  'Ppia', 'Ppib',  #cyclophilin A&B whole
+  'Txn', # mito
+  'Ctnnb1', 'Cd44', # membrane 
+  'Tubb2b', 'Tubb2a', 'Tuba1b',
+  'Akt1', 'Akt1' # See Rodriguez et al 2025
+  
+)
+
+```
+
+------------------------------------------------------------------------
+
+### WOMBO COMBO tables (02 July 2026)
+
+```{r}
+mapped_comp_sym <- mapped_comp %>%
+  select(Protein:log2FC, adj.pvalue, description, gene) %>% # ! for pivot_wider
+  # filter(Label %in% c("H_EE_vs_SH", "A_YNG_vs_OLD")) %>%
+  # filter(!(Label %in% c("HxA_EE_OLD_vs_SH_YNG", "HxA_EE_YNG_vs_SH_OLD"))) %>%
+      mutate(sym = case_when(
+    adj.pvalue < 0.05 & log2FC > 0 ~ "\u2191 *", # up sig .05
+    adj.pvalue < 0.05 & log2FC < 0 ~ "\u2193 *", # down sig .05
+    adj.pvalue <= 0.11 & log2FC > 0 ~ "\u2191 .", # up sig .1
+    adj.pvalue <= 0.11 & log2FC  < 0 ~ "\u2193 .", # down sig .1
+    adj.pvalue <= 0.51 & log2FC > 0 ~ "\u2191", # up (~p0.03-05)
+    adj.pvalue <= 0.51 & log2FC  < 0 ~ "\u2193", # down 
+    .default = " ")) %>%
+  rename(adjp = adj.pvalue) %>%
+  pivot_wider(names_from = Label,
+              # names_sep = ".",
+              values_from = c(sym, log2FC, adjp),
+              names_glue = "{Label}.{.value}", # need this order for gt
+              names_vary = "slowest", # clusters by columns by order! ez4gt!
+              names_sort = TRUE # sorts by order of levels in label factor!
+              ) %>%
+  left_join(rat_ref_trm_trm, 
+            by = join_by("Protein" == "Entry"))
+```
+
+Switch in or out depending on comparison!
+
+```{r}
+# conditional color mapping for gt (based off of Claude example some w/mods)
+# labels of interest - comment in & out 
+# 6 - EITHER
+# my_labels <- c("H_EE_vs_SH", "HxA_EE_YNG_vs_SH_YNG", "HxA_EE_OLD_vs_SH_OLD",
+#               "A_YNG_vs_OLD", "HxA_EE_YNG_vs_EE_OLD","HxA_SH_YNG_vs_SH_OLD")
+
+# 2 - OR 
+my_labels <- my_labels <- c("H_EE_vs_SH", "A_YNG_vs_OLD")
+
+#______________________________
+#___# WOMBO COMBO FUNCTION SET UP
+# using purrr's map function 
+cell_locations <- function(my_labels, my_pattern) {
+  purrr::map(my_labels, function(prefix) { 
+    sym_col <- paste0(prefix, ".sym") # so H_EE_vs_SH.sym etc
+    fc_col <- paste0(prefix, ".log2FC")
+    adjp_col <- paste0(prefix, ".adjp") 
+    
+    row_condition <- if (is.function(my_pattern)) { # if given my_pattern is func
+      my_pattern(sym_col, fc_col, adjp_col)
+    } else { # ELSE - my_pattern is not a function but a provided string (symbol)
+      rlang::expr(.data[[!!sym_col]] == !!my_pattern) 
+    } # need rlang::expr! & !! when using .data - evals later in gt when given df
+
+    cells_body(
+      rows = !!row_condition,
+      columns = all_of(c(sym_col, fc_col, adjp_col))) # gt cols 2 app 
+  })
+}
+
+
+#__CODING_FOR_CONDITIONAL_COLORS
+# UP - from most sig to least
+up_sig_05_loc <- cell_locations(my_labels, "\u2191 *")
+up_sig_1_loc <- cell_locations(my_labels, "\u2191 .")
+up_5_loc <- cell_locations(my_labels, "\u2191")
+up_fc_loc <- cell_locations(my_labels, function(sym_col, fc_col, adjp_col) {
+  rlang::expr(.data[[!!sym_col]] == " " & .data[[!!fc_col]] > 0.04 & .data[[!!adjp_col]] < .99)
+})
+
+# DOWN - from most sig to least
+down_sig_05_loc <- cell_locations(my_labels, "\u2193 *")
+down_sig_1_loc <- cell_locations(my_labels, "\u2193 .")
+down_5_loc <- cell_locations(my_labels, "\u2193")
+down_fc_loc <- cell_locations(my_labels, function(sym_col, fc_col, adjp_col) {
+  rlang::expr(.data[[!!sym_col]] == " " & .data[[!!fc_col]] < -0.04 & .data[[!!adjp_col]] < .99)
+})
+```
+
+#### wombocombogt
+
+Comment in & out depending on data/comparisons of interest!
+
+```{r}
+wombo_combo_tab <- mapped_comp_sym %>%
+
+  select(c(gene, description, H_EE_vs_SH.sym:HxA_SH_YNG_vs_SH_OLD.adjp)) %>%
+  
+  # filter(gene %in%  ALL_neurotrophins_genes) %>%
+    # filter(gene %in%  gene_checklist) %>%
+  
+    #   filter(str_detect(Protein.families,
+    # regex("Transferase|Hydrolase|Kinase",ignore_case = TRUE))) %>%
+  
+  # ____COMMENT IN OUR OUT DEPENDING ON TABLE! ____________________
+  #_______v1_EE_main___
+  # mutate(EE_dir = if_else(H_EE_vs_SH.log2FC > 0, "Up \u2191 in EE",
+  #                         "Down \u2193 in EE")) %>%
+  # arrange(H_EE_vs_SH.adjp) %>%
+  
+  # mutate(EE_dir = if_else(HxA_EE_YNG_vs_SH_YNG.log2FC > 0, "Up \u2191 in EE YNG",
+  #                         "Down \u2193 in EE YNG")) %>%
+  # arrange(HxA_EE_YNG_vs_SH_YNG.adjp) %>%
+  
+  
+  
+ # #_______v2_YNG_main___
+  #  mutate(YNG_dir = if_else(A_YNG_vs_OLD.log2FC > 0, "Up \u2191 in YNG",
+  #                         "Down \u2193 in YNG")) %>%
+  # arrange(A_YNG_vs_OLD.adjp) %>%
+  
+  # mutate(YNG_dir = if_else(HxA_EE_YNG_vs_EE_OLD.log2FC > 0, "Up \u2191 in EE YNG",
+  #                          "Down \u2193 in EE YNG")) %>%
+  # arrange(HxA_EE_YNG_vs_EE_OLD.adjp) %>%
+
+
+  
+  #_____
+  # add row number after organisation
+  mutate(row_id = as.character(row_number())) %>%
+
+  head(250) %>%
+  
+
+ gt(
+    # groupname_col = "EE_dir", # v1 -EE main
+    groupname_col = "YNG_dir", # v2 - YNG main
+    rowname_col = "row_id"
+    # rowname_col = "gene"
+  ) %>%
+
+  
+ #____STYLING____SAME_FOR_ALLL_____-no_touchy!________________
+  fmt_number(decimals = 2)  %>%
+  
+    tab_spanner_delim( delim = ".", # SPLIT 2 SPANNER HEADS
+                    split = "first", limit = 1) %>%
+  
+   cols_label(
+    description = "",
+    gene = "",
+    H_EE_vs_SH.sym = "EE",
+    HxA_EE_YNG_vs_SH_YNG.sym = "EE Y",
+    HxA_EE_OLD_vs_SH_OLD.sym = "EE O",
+    A_YNG_vs_OLD.sym = "YNG",
+    HxA_EE_YNG_vs_EE_OLD.sym = "EE Y",
+    HxA_SH_YNG_vs_SH_OLD.sym = "SH Y",
+    ) %>%
+
+  
+  
+  tab_style( # STUB STYLE
+    style = list(cell_text(size = px(9), color = "#959595")),
+    locations = cells_stub()) %>%
+
+  
+  tab_options(# GENERAL TABLE OPTIONS
+    table.font.size=11.5, # GENERAL TABLE OPTIONS
+    row_group.font.size = 13,
+
+
+    # ehhh not sure worth changing....
+    # table_body.hlines.width = px(0.3), # horizontal rules 
+    # row_group.border.top.width = px(0.5), # below colum labs above grouper hrule
+    # row_group.border.bottom.width = px(0.5), # below grouper hrule
+    # row_group.border.top.color = "#d33682" # use 2 check where
+  ) %>%
+  opt_vertical_padding(scale = 0.2) %>% # vert padding
+  
+   # opt_interactive() %>% # do later for scrollable display! 
+
+  cols_align(
+    align = "center",
+    columns = c(!1:2)) %>%
+  
+  tab_style( # Spanner styling 
+    style = cell_text(size = "90%"),
+    locations = cells_column_spanners()) %>%
+  
+  
+  tab_style( # Cell column styling! 
+    style = cell_text(size = "90%", style = "italic", color = "#808080"),
+    locations = cells_column_labels()) %>%
+  
+    tab_style( # Prevent breaking of value columns!
+    style = cell_text(whitespace = "nowrap"),
+    locations = cells_body(columns = c(!1:2))) %>%
+  
+  
+  tab_style( # gene name column styling
+    style = cell_text(size = px(12.5), style = "italic"),
+    locations = cells_body(columns = gene)) %>%
+  
+  
+  #______UP_____________
+  tab_style( # UP & ADJ P SIG!
+    style = list(cell_fill(color = "#fccad8"), cell_text(color = "#FF0099")),
+    locations = up_sig_05_loc) %>%
+  
+  tab_style( 
+    style = list(cell_fill(color = "#fddde6"), cell_text(color = "#d33682")),
+    locations = up_sig_1_loc ) %>%
+  
+  tab_style( 
+    style = list(cell_fill(color = "#FEEEF3"), cell_text(color = "#d33682")),
+    locations = up_5_loc) %>%
+  
+  tab_style(style = list(cell_text(color = "#d33682")),
+            locations = up_fc_loc) %>%
+  
+  #______DOWN_____________
+  tab_style(
+    style = list(cell_fill(color = "#C0DDF9"), cell_text(color = "#0080FF")),
+    locations = down_sig_05_loc) %>%
+  
+  tab_style(
+    style = list(cell_fill(color = "#DBECFC"),
+                 cell_text(color = "#2380c1")),
+    locations = down_sig_1_loc) %>%
+  
+  tab_style( 
+    style = list(cell_fill(color = "#EFF6FD"), cell_text(color = "#2380c1")),
+    locations = down_5_loc) %>%
+  
+    tab_style(style = list(cell_text(color = "#2380c1")),
+            locations = down_fc_loc) %>%
+  
+  
+  
+  #___SPANNER_COLORS____________
+  tab_style(style = list(cell_fill(color = "#AFCC9F")),
+      locations = cells_column_spanners(spanners = contains("H_EE_vs_SH"))) %>%
+  tab_style(style = list(cell_fill(color = "#D4E4CB"),
+                         cell_borders(sides = c("left","right"),
+                                      color = "#D3D3D3")),
+        locations = cells_column_spanners(
+          spanners = matches("HxA_EE_YNG_vs_SH_YNG|HxA_EE_OLD_vs_SH_OLD"))) %>%
+  
+  tab_style(style = cell_fill(color = "#BFBBD5"),
+      locations = cells_column_spanners(spanners = contains("A_YNG_vs_OLD"))) %>%
+  tab_style(style = list(cell_fill(color = "#DDDCE9"),
+                         cell_borders(sides = "left", color = "#D3D3D3")),
+        locations = cells_column_spanners(
+          spanners = matches("HxA_EE_YNG_vs_EE_OLD|HxA_SH_YNG_vs_SH_OLD"))) 
+  
+
+  
+
+wombo_combo_tab #print
+```
+
+------------------------------------------------------------------------
+
+# Lit tables
+
+```{r}
+EE_mapped_comp <- mapped_comp %>%
+  filter(Label == "H_EE_vs_SH")
+```
+
+```{r}
+EE_mapped_comp_adjp1 <- EE_mapped_comp %>%
+  filter(adj.pvalue <= 0.1) %>%
+  pull(gene)
+```
+
+```{r}
+Age_mapped_comp_trm <-  mapped_comp %>%
+  filter(Label == "A_YNG_vs_OLD") %>%
+  select(Label, gene, log2FC, adj.pvalue) %>%
+  rename_with( ~ paste0("A_", .x), everything()) # add prefix onto col names A_
+```
+
+# MANUAL CURATION
+
+```{r}
+keyvani <- read_excel(
+  "input/lit_review/EE_omics_lit_review_mRNA_Proteins_with_extra_(2026_11).xlsx",
+  sheet = "rat_proteins_mRNA_Keyvani2004") %>%
+  select(Year:misc)  #31/74 x 6849
+```
+
+```{r}
+pintori <- read_excel(
+  "input/lit_review/EE_omics_lit_review_mRNA_Proteins_with_extra_(2026_11).xlsx",
+  sheet = "rat_proteins_Pintori2024") %>%
+  select(Year:misc) %>%
+  filter(str_detect(Gene_name, "/", negate = TRUE)) # temp rm those with ratios 
+```
+
+### RAT
+
+```{r}
+# drop spacing rows & convery *** to pvalue numbers instead. 
+unique(rat_lit_re$pvalue)
+
+rat_lit_EE <- rat_lit_re %>%
+  tidyr::drop_na(Year, Author) %>% # rm empty spacing rowsw
+  rename(pvalue_old = pvalue) %>%
+  mutate(pvalue =  as.numeric(case_when(
+    pvalue_old == "*" ~ "0.049",
+    pvalue_old == "**" ~ "0.00999",
+    pvalue_old == "***" ~ "0.00099",
+    .default = pvalue_old
+  )), .after = pvalue_old) %>%
+  relocate(pvalue_old, .before = Year) %>% # checked okay 
+  mutate(misc = as.character(misc)) %>%
+  select(Year:misc) # %>%  # checked okay & can drop - # 160 x 31
+
+# commenbted out, unifies in merge instead
+  # group_by(Year, Author, Animal, Region, Condition, Whole, Exp_type, Method, Used_name,
+  #          Mod, Mod_type, Comparison, In_EE, Gene_name, Arrows, Significant) %>% 
+  # slice_head(n=1) %>% # 150  - dups in McNair
+  # ungroup() 
+```
+
+### MICE
+
+```{r}
+# drop spacing rows & convery *** to pvalue numbers instead. 
+unique(mice_lit_re$pvalue)
+unique(mice_lit_re$Author) # get names -> filter for complete cases for now
+unique(mice_lit_re$N_tested) #
+
+mice_lit_EE <- mice_lit_re %>%
+  filter(Author %in% c("Nithianantharajah", "Naka", "Hu")) %>%
+  tidyr::drop_na(Year, Author) %>% # rm empty spacing rows
+  rename(pvalue_old = pvalue) %>%
+  mutate(pvalue =  as.numeric(case_when(
+    pvalue_old == "*" ~ "0.049",
+    pvalue_old == "**" ~ "0.00999",
+    pvalue_old == "***" ~ "0.00099",
+    .default = pvalue_old # NA as NA 
+  )), .after = pvalue_old) %>%
+  relocate(pvalue_old, .before = Year) %>% # checked okay 
+  mutate(misc = as.character(misc)) %>%
+  mutate(N_tested = case_when( # convert from chr 2 num - for bind_rows later
+    N_tested == "6-8" ~ "7", 
+    N_tested == "10-11" ~ "10.5",
+    N_tested == "7-8" ~ "7.5",
+    .default = N_tested)) %>%
+  mutate(N_tested = as.numeric(N_tested)) %>%
+  select(Year:misc) #%>%  # checked okay & can drop - 37
+
+# commenbted out, unifies in merge instead
+  # group_by(Year, Author, Animal, Region, Condition, Whole, Exp_type, Method, Used_name,
+  #          Mod, Mod_type, Comparison, In_EE, Gene_name, Arrows, Significant) %>% 
+  # slice_head(n=1) %>%  # 37 still 37
+  # ungroup()
+```
+
+### Rampon et al., 2000
+
+```{r}
+rampon <- read_csv(
+  "input/lit_review/2026_08_11_Rampon_2000_mRNA_microarray_lit_review_v2.csv") %>%
+    select(Year:misc) # 31/62
+```
+
+### Zhang et al., 2024
+
+```{r}
+zhang <- read_csv(
+  "input/lit_review/2025_12_13_Zhang_2024_mPFC_lit_re_mapped_w_rat_ID_v1.csv") %>%
+    select(Year:misc) # 31/62
+```
+
+# AUTO MAP
+
+## BOTH
+
+### Perez et al., 2024
+
+```{r}
+perez_p <- read_excel("input/lit_review/2025_12_27_Perez_2024_proteomics_lit_review_all_v1.xlsx",
+                    sheet = "combined") %>%
+    select(Year:misc)  #31/74 x 6849
+
+
+perez_p <- perez_p %>%
+  filter(!is.na(Gene_name)) %>%
+  filter(!is.na(Uniprot_rat_accession)) #6483 
+```
+
+```{r}
+perez_t <- read_excel("input/lit_review/2026_07_04_Perez_2024_transcriptomics_lit_review_all_v2.xlsx",
+                      sheet = "combined") %>%
+  select(Year:misc) #31/74
+```
+
+## Proteomics
+
+### Lichti et al., 2014
+
+```{r}
+lichti <- read_csv(
+  "input/lit_review/2025_12_12_Lichti_2014_rats_NAc_data_lit_review_v1.csv") %>%
+  select(Year:misc) %>% # %>% #31/55
+  rename("Significant" = "signficant") # captilise 
+```
+
+### Alvarez-Castelao et al., 2017
+
+```{r}
+alvarez <- read_csv(
+  "input/lit_review/2026_09_17_Alvarez-Castelao_2017_proteomics_Camk2a_lit_review_v1.csv") %>%
+  select(Year:misc) #31/55
+```
+
+### Arroyo et al., 2020
+
+```{r}
+arroyo <- read_csv("input/lit_review/2025_12_29_Arroyo_2020_pigs_proteomics_lit_review_sig_v1.csv") %>%
+  select(Year:misc) # 31/55
+```
+
+### Borgmeyer et al 2021
+
+```{r}
+borg <- read_csv("input/lit_review/2025_12_15_Borgmeyer_2021_Hip_SJ_proteomics_lit_re_rats_v1.csv") %>%
+  relocate(pvalue, .after = Significant) %>%
+  select(Year:misc) # 31/76
+```
+
+## Transcriptomics
+
+### Park et al., 2015
+
+```{r}
+park <- read_csv("input/lit_review/2025_12_17_Park_2015_mRNA_lit_review_EExAging_summed_v2.csv") %>%
+   select(Year:misc) #31/54
+```
+
+### Wassouf et al., 2018
+
+```{r}
+wassouf_WT <- read_csv("input/lit_review/2026_09_20_Wassouf_2018_RNAseq_mRNA_lit_review_WT_only_EEvsSH.csv") %>%
+   select(Year:misc) #31/54
+
+
+wassouf_WTTG <- read_csv("input/lit_review/2026_09_20_Wassouf_2018_RNAseq_mRNA_manual_sfig4B_38_lit_review_WT&TG_EEvsSH.csv") %>% select(Year:misc) #31/54
+```
+
+------------------------------------------------------------------------
+
+------------------------------------------------------------------------
+
+# MERGE
+
+```{r}
+```
+
+```{r}
+merged <- bind_rows(rat_lit_EE, mice_lit_EE,
+                    lichti, alvarez, arroyo, borg,
+                    park, perez_p, perez_t, rampon, wassouf_WT, wassouf_WTTG,
+                    zhang, keyvani, pintori) %>%
+  filter(!is.na(Gene_name))  %>% # removes empty gene name rows (unmapped ones)
+  mutate(across(c(Significant, In_EE), tolower)) %>%
+  mutate(sym = case_when(
+    Significant == "yes" & In_EE == "up" ~ "\u2191 *",
+    Significant == "yes" & In_EE == "down" ~ "\u2193 *",
+    Significant == "no" & In_EE == "up" ~ "\u2191",
+    Significant == "no" & In_EE == "down" ~ "\u2193",
+    In_EE == "same" ~ "-",
+  )) %>%
+  mutate(Author_Year = paste0(Author, "_", Year), .before = Year) %>%
+  mutate(Author_Year_Condition = paste0(Author, "_", Year, "_", Condition),
+         .before = Year) %>% # 68772
+  
+  group_by(Year, Author, Animal, Condition, Region, Whole, Exp_type, Method, 
+           # Used_name, # so Dnpep from Rampon is not duplicated or McNair dups
+           Mod, Mod_type, Gene_name, Comparison, In_EE, Arrows, Significant) %>%
+  slice_head(n=1) %>%  #  # 68723
+  ungroup()
+
+length(unique(merged$Author))
+unique(merged$Author)
+```
+
+```{r}
+gene_counts <- merged %>% # wait double check duplicates in Borgmeyer!
+  group_by(Gene_name) %>%
+  count(Author) %>%
+  count(Gene_name)
+
+adjp_overlap <- merged %>%
+  filter(Gene_name %in% EE_mapped_comp_adjp1)
+```
+
+```{r}
+merged_proteins <- merged %>% 
+  filter(Exp_type == "Protein") 
+
+```
+
+```{r}
+# calculation accounts for multi per paper - so no. is based on unique papers
+gene_counts_proteins <- merged_proteins %>%
+  group_by(Gene_name) %>%
+  count(Author) %>% # 1st step
+  count(Gene_name) # 2nd step -> gets no. by papers
+```
+
+### Perez/Wassouf Genes
+
+```{r}
+perez_was_p_most_sig <- perez_p %>%
+  filter(str_detect(Gene_name,
+                    regex("Alb|Gapdh|Actb")))
+```
+
+```{r}
+# Perez 2024's comparison to Wassouf 2018 (from figure )
+down <- c('Tle2', 'Coro6', 'Echdc2', 'Ebf4', 'Tmsb10', 'Stmn1', 'Camk2n2', 'Sbsn',
+           'Arx', 'Nap1l5', 'Cdh22', 'Ccdc136', 'Gng4', 'Myoc', 'Dpp10')
+
+up <- c('Trpc6', 'Plk5', 'Lct', 'Aldh1a1', 'Bdnf', 'Iqgap2', 'Egr3',
+        'Sema5a', 'Sipa1l3', 'Pdyn', 'Lrrc10b', 'Dagla', 'Rasd1', 'Lingo3',
+        'Tanc1', 'Nptx2', 'Kif17', 'Klk8', 'Ptgs2', 'Bok', 'Fosb', 'Syt12')
+```
+
+```{r}
+wassouf_DEG <- data.frame(Direction_w  = c(rep("Wassouf 2018 - Up \u2191 in EE (mice hippocampal - mRNA RNA-seq)", 22), rep("Wassouf 2018 - Down \u2193 in EE (mice hippocampal - mRNA RNA-seq)", 15)),
+                            gene = c(up, down)) 
+
+was <- EE_mapped_comp %>%
+  filter(gene %in% c(up, down))
+
+perez_was_p <- perez_p %>%
+  filter(Gene_name %in% c(up, down)) %>%
+  filter(Condition == "all") %>%
+    mutate(protein_all =  case_when(
+    # Significant == "yes" & In_EE == "up" ~ "\u2191 *", # OLD VERSION
+    # Significant == "yes" & In_EE == "down" ~ "\u2193 *",
+    # Significant == "no" & In_EE == "up" ~ "\u2191",
+    # Significant == "no" & In_EE == "down" ~ "\u2193",
+    # In_EE == "Same" ~ "-",
+    pvalue < 0.05 & Fold_change > 0 ~ "\u2191 *", # up sig .05
+    pvalue < 0.05 & Fold_change < 0 ~ "\u2193 *", # down sig .05
+    pvalue <= 0.11 & Fold_change > 0 ~ "\u2191 .", # up sig .1
+    pvalue <= 0.11 & Fold_change < 0 ~ "\u2193 .", # down sig .1
+    pvalue <= 0.51 & Fold_change > 0 ~ "\u2191", # up (~p0.03-05)
+    pvalue <= 0.51 & Fold_change < 0 ~ "\u2193", # down 
+    In_EE == "Same" ~ "-"
+    # .default = " "
+   )) %>%
+  select(Gene_name, protein_all)
+
+perez_was_t <- perez_t %>%
+  filter(Gene_name %in% c(up, down)) %>%
+  filter(Condition == "all") %>%
+  mutate(mRNA_all =  case_when( # why no p-value for perez_t?
+    Significant == "yes" & In_EE == "up" ~ "\u2191 *",
+    Significant == "yes" & In_EE == "down" ~ "\u2193 *",
+    Significant == "no" & In_EE == "up" ~ "\u2191",
+    Significant == "no" & In_EE == "down" ~ "\u2193",
+    In_EE == "Same" ~ "-",
+    # .default = " "
+   )) %>%
+  select(Gene_name, mRNA_all)
+```
+
+```{r}
+perez_was_me <- left_join(wassouf_DEG,  perez_was_p, 
+                          by = join_by(gene == Gene_name)) %>%
+  left_join(perez_was_t, by = join_by(gene == Gene_name)) %>%
+  
+  
+  left_join(was, by = join_by(gene == gene)) %>% # EE vs SH
+    mutate(EE_vs_SH = case_when(
+    adj.pvalue < 0.05 & log2FC > 0 ~ "\u2191 *", # up sig .05
+    adj.pvalue < 0.05 & log2FC < 0 ~ "\u2193 *", # down sig .05
+    adj.pvalue <= 0.5 & log2FC > 0 ~ "\u2191", # up sig .05
+    adj.pvalue <= 0.5 & log2FC  < 0 ~ "\u2193", # down sig .05
+    .default = " " # ‐
+  )) %>%
+  
+  left_join(Age_mapped_comp_trm, by = join_by(gene == A_gene)) %>% # YNG vs OLD
+      mutate(YNG_vs_OLD = case_when(
+    A_adj.pvalue < 0.05 & A_log2FC > 0 ~ "\u2191 *", # up sig .05
+    A_adj.pvalue < 0.05 & A_log2FC < 0 ~ "\u2193 *", # down sig .05
+    A_adj.pvalue <= 0.5 & A_log2FC > 0 ~ "\u2191", # up sig .05
+    A_adj.pvalue <= 0.5 & A_log2FC  < 0 ~ "\u2193", # down sig .05
+    .default = " " # ‐
+  )) %>%
+  
+  # mutate(Wassouf_direction = if_else(str_detect()))
+  arrange(adj.pvalue) 
+```
+
+------------------------------------------------------------------------
+
+### Perez & Wassouf - Better meth? - perez_was_me_2
+
+(used this for PhD write up 2026_08)
+
+- <https://tidyr.tidyverse.org/reference/pivot_wider.html#ref-examples>
+- <https://gt.rstudio.com/reference/tab_spanner_delim.html>
+- <https://stackoverflow.com/questions/79559857/conditionally-color-cells-based-on-different-column-in-gt>
+- <https://thegraphcourses.org/courses/epirep/topics/enhancing-gt-tables/>
+- <https://stackoverflow.com/questions/61435048/conditional-formatting-of-multiple-columns-in-gt-table?rq=3>
+- <https://gt.rstudio.com/reference/cells_column_spanners.html>
+
+```{r}
+was_2 <- mapped_comp %>%
+  ungroup() %>% 
+  filter(Label %in% c("H_EE_vs_SH", "A_YNG_vs_OLD")) %>%
+  select(Protein:log2FC, adj.pvalue, description, gene) %>% # ! for pivot_wider
+  filter(gene %in% c(up, down)) %>%
+      mutate(Symbols = case_when(
+    adj.pvalue < 0.05 & log2FC > 0 ~ "\u2191 *", # up sig .05
+    adj.pvalue < 0.05 & log2FC < 0 ~ "\u2193 *", # down sig .05
+    adj.pvalue <= 0.11 & log2FC > 0 ~ "\u2191 .", # up sig .1
+    adj.pvalue <= 0.11 & log2FC  < 0 ~ "\u2193 .", # down sig .1
+    adj.pvalue <= 0.51 & log2FC > 0 ~ "\u2191", # up (~p0.03-05)
+    adj.pvalue <= 0.51 & log2FC  < 0 ~ "\u2193", # down 
+    .default = " ")) %>%
+  pivot_wider(names_from = Label,
+              # names_sep = ".",
+              values_from = c(Symbols, log2FC, adj.pvalue),
+              names_glue = "{Label}.{.value}") # need this order for gt
+
+perez_was_me_2 <- left_join(wassouf_DEG,  perez_was_p,
+                          by = join_by(gene == Gene_name)) %>%
+  left_join(perez_was_t, by = join_by(gene == Gene_name)) %>%
+
+  left_join(was_2, by = join_by(gene == gene)) %>%
+
+  arrange(H_EE_vs_SH.adj.pvalue)
+
+colnames(perez_was_me_2)
+```
+
+```{r}
+# temp - my colors
+# new is Azure & Barbie pink
+up_colors <- c("#d33682", "#fddde6", "#FEEEF3")
+new_up_colors <- c("#d33682", "#DA1884", "#fddde6", "#FEEEF3", "#fccad8")
+down_colors <- c("#2380c1", "#DBECFC" )
+new_down_colors <- c("#0080FF", "#c9e2fa", "#C0DDF9", "#b7d8f8")
+```
+
+```{r}
+perez_was_me_gt_2 <- perez_was_me_2 %>%
+  dplyr::select(c(Direction_w, gene,
+                  description,
+                  mRNA_all, protein_all,
+                # selection of order matters for tab_spanner_delim
+                 H_EE_vs_SH.Symbols, H_EE_vs_SH.log2FC, H_EE_vs_SH.adj.pvalue, 
+                 A_YNG_vs_OLD.Symbols, A_YNG_vs_OLD.log2FC, A_YNG_vs_OLD.adj.pvalue
+                 )) %>%
+  
+ gt(
+    groupname_col = "Direction_w",
+    rowname_col = "gene"
+  ) %>%
+
+  fmt_number(decimals = 2)  %>%
+  
+    cols_label(
+    description = "Protein Description",
+    H_EE_vs_SH.Symbols = "EE",
+    A_YNG_vs_OLD.Symbols = "YNG",
+    H_EE_vs_SH.adj.pvalue = "adj.p",
+    A_YNG_vs_OLD.adj.pvalue = "adj.p"
+    # adj.pvalue = "adj.p"
+    ) %>%
+  
+
+  tab_style(
+    style = list(
+      cell_text(style = "italic",  size = px(11.5))),
+    locations = cells_stub()) %>%
+  
+  tab_style( # italics for row groups
+    style = cell_text(style = "italic"),
+    locations = cells_row_groups()) %>%
+  
+  cols_align(
+    align = "center",
+    columns = !c(1:3)) %>%
+
+    tab_style( # Cell column styling! 
+    style = cell_text(size = "90%", style = "italic", color = "#808080"),
+    locations = cells_column_labels()) %>%
+  
+  tab_spanner_delim( delim = ".",
+                    split = "first", limit = 1) %>%
+
+
+  tab_spanner(label = "Perez 2024 - EE (Hip)",
+              columns = c(mRNA_all, protein_all))  %>%
+  
+  
+   tab_options(# GENERAL TABLE OPTIONS
+    table.border.top.width = px(2), # very top of table
+    table.border.bottom.width = px(2), # very bottom of table |not very visible
+    table.border.bottom.color = "#BDBDBD",
+    column_labels.border.top.width = px(2), # top of column labs |not very vis
+    column_labels.border.top.color = "#BDBDBD", 
+    column_labels.border.bottom.width = px(2), # top of column labs |not very vis
+    column_labels.border.bottom.color = "#BDBDBD", 
+    heading.border.bottom.width = px(2), # more visible than above
+    heading.border.bottom.color = "#BDBDBD", # more visible than above
+    table.font.size = "11.5px",
+    stub.font.size = "11.5px",
+    # row_group.font.size = "12.5px"
+    ) %>%
+  
+  opt_vertical_padding(scale = 0.2) %>% # vert padding
+  
+
+ #_________UP___________________________
+  tab_style( # UP & ADJ P SIG!
+    style = list(cell_fill(color = "#fccad8"),
+                 cell_text(color = "#FF0099")),
+    locations = list(
+      cells_body(rows = mRNA_all == "\u2191 *",
+                 columns = c(mRNA_all)), 
+      cells_body(rows = protein_all == "\u2191 *",
+                 columns = c(protein_all)),
+      cells_body(rows =  H_EE_vs_SH.Symbols == "\u2191 *",
+                 columns = c(H_EE_vs_SH.Symbols, H_EE_vs_SH.log2FC,
+                             H_EE_vs_SH.adj.pvalue)),
+      cells_body(rows =  A_YNG_vs_OLD.Symbols == "\u2191 *",
+                 columns = c(A_YNG_vs_OLD.Symbols, A_YNG_vs_OLD.log2FC,
+                             A_YNG_vs_OLD.adj.pvalue))
+    )
+  ) %>%
+
+    tab_style( #_Up_adj.p_0.1
+    style = list(cell_fill(color = "#fddde6"),
+                 cell_text(color = "#d33682")),
+    locations = list(
+      cells_body(rows = mRNA_all == "\u2191 .",
+                 columns = c(mRNA_all)), 
+      cells_body(rows = protein_all == "\u2191 .",
+                 columns = c(protein_all)),
+      cells_body(rows =  H_EE_vs_SH.Symbols == "\u2191 .",
+                 columns = c(H_EE_vs_SH.Symbols, H_EE_vs_SH.log2FC,
+                             H_EE_vs_SH.adj.pvalue)),
+      cells_body(rows =  A_YNG_vs_OLD.Symbols == "\u2191 .",
+                 columns = c(A_YNG_vs_OLD.Symbols, A_YNG_vs_OLD.log2FC,
+                             A_YNG_vs_OLD.adj.pvalue))
+    )
+  ) %>%
+  
+    tab_style( #_Up___non_sig_but_non_adjp_0.05ish
+    style = list(cell_fill(color = "#FEEEF3"),
+                 cell_text(color = "#d33682")),
+    locations = list(
+      cells_body(rows = mRNA_all == "\u2191",
+                 columns = c(mRNA_all)), 
+      cells_body(rows = protein_all == "\u2191",
+                 columns = c(protein_all)),
+      cells_body(
+        rows =  H_EE_vs_SH.adj.pvalue > 0.11 & H_EE_vs_SH.adj.pvalue < 0.51 &  H_EE_vs_SH.log2FC > 0,
+        columns = c(H_EE_vs_SH.Symbols, H_EE_vs_SH.log2FC,
+                    H_EE_vs_SH.adj.pvalue)),
+      cells_body(rows =  A_YNG_vs_OLD.adj.pvalue > 0.11 & A_YNG_vs_OLD.adj.pvalue < 0.51 & A_YNG_vs_OLD.log2FC > 0,
+                 columns = c(A_YNG_vs_OLD.Symbols, A_YNG_vs_OLD.log2FC,
+                             A_YNG_vs_OLD.adj.pvalue)))
+  ) %>%
+  
+  
+  tab_style( # 
+    style = list(cell_text(color = "#d33682")),
+    locations = list(
+      cells_body(rows =  H_EE_vs_SH.adj.pvalue > 0.51 & H_EE_vs_SH.log2FC > 0.04,
+        columns = c(H_EE_vs_SH.Symbols, H_EE_vs_SH.log2FC,
+                    H_EE_vs_SH.adj.pvalue)),
+  cells_body(rows = A_YNG_vs_OLD.adj.pvalue > 0.51 & A_YNG_vs_OLD.log2FC > 0.04,
+                 columns = c(A_YNG_vs_OLD.Symbols, A_YNG_vs_OLD.log2FC,
+                             A_YNG_vs_OLD.adj.pvalue))
+    )
+  ) %>%
+
+  #_________UP___________________________
+  tab_style( # Down & ADJ P SIG!
+    style = list(cell_fill(color = "#C0DDF9"),
+                 cell_text(color = "#0080FF")),
+    locations = list(
+      cells_body(rows = mRNA_all == "\u2193 *",
+                 columns = c(mRNA_all)), 
+      cells_body(rows = protein_all == "\u2193 *",
+                 columns = c(protein_all)),
+      cells_body(rows =  H_EE_vs_SH.Symbols == "\u2193 *",
+                 columns = c(H_EE_vs_SH.Symbols, H_EE_vs_SH.log2FC,
+                             H_EE_vs_SH.adj.pvalue)),
+      cells_body(rows =  A_YNG_vs_OLD.Symbols == "\u2193 *",
+                 columns = c(A_YNG_vs_OLD.Symbols, A_YNG_vs_OLD.log2FC,
+                             A_YNG_vs_OLD.adj.pvalue))
+    )
+  ) %>%
+  
+      tab_style( #__Down_adj.p_0.1
+    style = list(cell_fill(color = "#DBECFC"),
+                 cell_text(color = "#2380c1")),
+    locations = list(
+      cells_body(rows = mRNA_all == "\u2193 .",
+                 columns = c(mRNA_all)), 
+      cells_body(rows = protein_all == "\u2193 .",
+                 columns = c(protein_all)),
+      cells_body(rows =  H_EE_vs_SH.Symbols == "\u2193 .",
+                 columns = c(H_EE_vs_SH.Symbols, H_EE_vs_SH.log2FC,
+                             H_EE_vs_SH.adj.pvalue)),
+      cells_body(rows =  A_YNG_vs_OLD.Symbols == "\u2193 .",
+                 columns = c(A_YNG_vs_OLD.Symbols, A_YNG_vs_OLD.log2FC,
+                             A_YNG_vs_OLD.adj.pvalue))
+    )
+  ) %>%
+  
+  tab_style( #___Down__but__non_sigish
+    style = list(cell_fill(color = "#EFF6FD"),
+                 cell_text(color = "#2380c1")),
+    locations = list(
+       cells_body(rows = mRNA_all == "\u2193",
+                 columns = c(mRNA_all)), 
+      cells_body(rows = protein_all == "\u2193",
+                 columns = c(protein_all)),
+      cells_body(
+        rows =  H_EE_vs_SH.adj.pvalue > 0.11 & H_EE_vs_SH.adj.pvalue < 0.51 &  H_EE_vs_SH.log2FC < 0,
+        columns = c(H_EE_vs_SH.Symbols, H_EE_vs_SH.log2FC,
+                    H_EE_vs_SH.adj.pvalue)),
+      cells_body(rows =  A_YNG_vs_OLD.adj.pvalue > 0.11 & A_YNG_vs_OLD.adj.pvalue < 0.51 & A_YNG_vs_OLD.log2FC < 0,
+                 columns = c(A_YNG_vs_OLD.Symbols, A_YNG_vs_OLD.log2FC,
+                             A_YNG_vs_OLD.adj.pvalue)))
+  ) %>%
+  
+  
+  tab_style( #___Down__but_very_non_sig
+    style = list(cell_text(color = "#2380c1")),
+    locations = list(
+      cells_body(rows =  H_EE_vs_SH.adj.pvalue > 0.51 & H_EE_vs_SH.log2FC < -0.04,
+        columns = c(H_EE_vs_SH.Symbols, H_EE_vs_SH.log2FC,
+                    H_EE_vs_SH.adj.pvalue)),
+  cells_body(rows = A_YNG_vs_OLD.adj.pvalue > 0.51 & A_YNG_vs_OLD.log2FC < -0.04,
+                 columns = c(A_YNG_vs_OLD.Symbols, A_YNG_vs_OLD.log2FC,
+                             A_YNG_vs_OLD.adj.pvalue))
+    )
+  ) %>%
+  
+   #___SPANNER_COLORS____________
+  tab_style(style = list(cell_fill(color = "#AFCC9F")),
+      locations = cells_column_spanners(spanners = contains("H_EE_vs_SH"))) %>%
+  
+  tab_style(style = cell_fill(color = "#BFBBD5"),
+      locations = cells_column_spanners(spanners = contains("A_YNG_vs_OLD"))) %>%
+  
+   tab_style(style = list(cell_fill(color = "#F9F7ED"), 
+                          cell_borders(sides = "right", color = "#D3D3D3")),
+      locations = cells_column_spanners(spanners = contains("Perez 2024 - EE (Hip)"))) %>%
+  
+  #____NAs____Grey_out_NA_values________
+    tab_style( # Down & ADJ P SIG!
+    style = list(cell_text(color = "grey70", size = px(10))),
+    locations = list(
+      cells_body(rows = is.na(description),
+        columns = c(description, H_EE_vs_SH.Symbols,
+                    H_EE_vs_SH.log2FC, H_EE_vs_SH.adj.pvalue, 
+                    A_YNG_vs_OLD.Symbols, A_YNG_vs_OLD.log2FC,
+                    A_YNG_vs_OLD.adj.pvalue)),
+      cells_body(rows = is.na(protein_all),
+        columns = c(protein_all))
+    )
+  )
+
+
+print(perez_was_me_gt_2)
+```
+
+#### ~~Best meth? - perez_was_me_3 - just used version above (2026_08_08)~~
+
+------------------------------------------------------------------------
+
+# 1 - Neurotrophins & Intracellular
+
+### Hu 2013
+
+```{r}
+# NOTE PROTEIN MORE ACCURATE THAN GENES
+Hu_2013 <- merged %>%
+  filter(Author == "Hu") %>%
+  select(Year:Uniprot_entry_name, sym) #%>%
+  # filter(is.na(Mod)) # rm phos PTMs
+
+
+# pull protein list
+Hu_list <- merged %>%
+  filter(Author == "Hu") %>%
+  pull(Uniprot_rat_accession) %>% #21
+  unique() # 16 
+
+# pull mapped computation list 
+me_and_hu <- mapped_comp_sym %>%
+  filter(Protein %in% Hu_list) %>%
+  # right_join(Hu_2013, by = join_by("gene" == "Gene_name"))
+  right_join(Hu_2013, by = join_by("Protein" == "Uniprot_rat_accession")) %>%
+  mutate(observed = if_else(is.na(gene), "Not Observed", "Observed")) %>%
+  # mutate(across(H_EE_vs_SH.sym:HxA_EE_OLD_vs_SH_YNG.adjp, # replace those w/ mods
+  #               ~ replace_when(.x, !is.na(Mod) ~ NA))) # w/ blank (since no PTM)
+  arrange(Region, H_EE_vs_SH.adjp)
+
+colnames(me_and_hu)
+```
+
+```{r}
+me_and_hu_gt <- me_and_hu %>%
+
+  # select(c(gene, Used_name, description, Region, Exp_type, Method, sym,
+  #          H_EE_vs_SH.sym:HxA_SH_YNG_vs_SH_OLD.adjp, observed)) %>% # full 6
+
+    select(c(gene, Used_name, description, Mod, Region, Exp_type, Method, sym,
+           H_EE_vs_SH.sym:H_EE_vs_SH.adjp, A_YNG_vs_OLD.sym:A_YNG_vs_OLD.adjp,
+           observed)) %>% # 2
+
+ gt(
+    groupname_col = "observed", # 
+    rowname_col = "gene"
+  ) %>%
+
+  # gtExtras::gt_theme_nytimes() %>%
+  
+  fmt_number(decimals = 2)  %>%
+  
+    tab_spanner_delim( delim = ".", # SPLIT 2 SPANNER HEADS
+                    split = "first", limit = 1) %>%
+  
+   cols_label(
+    description = "Protein Description",
+    gene = "",
+    sym = "EE", 
+    H_EE_vs_SH.sym = "EE",
+    # HxA_EE_YNG_vs_SH_YNG.sym = "EE Y",
+    # HxA_EE_OLD_vs_SH_OLD.sym = "EE O",
+    A_YNG_vs_OLD.sym = "YNG",
+    # HxA_EE_YNG_vs_EE_OLD.sym = "EE Y",
+    # HxA_SH_YNG_vs_SH_OLD.sym = "SH Y",
+    ) %>%
+  
+  # tab_header(
+  # title = md("Comparison to **Hu et al., 2013** across Housing & Age"),
+  # subtitle = md("`2026_09_18` - `Incl. mods(PO4) - sorted by region & EE`")) %>%
+  
+
+  tab_style( # STUB STYLE
+    style = list(cell_text(size = px(10.5), color = "#555555", style = "italic")),
+    locations = cells_stub()) %>%
+
+  
+  
+    tab_options(# GENERAL TABLE OPTIONS
+    table.border.top.width = px(2), # very top of table
+    table.border.bottom.width = px(2), # very bottom of table |not very visible
+    table.border.bottom.color = "#BDBDBD",
+    column_labels.border.top.width = px(2), # top of column labs |not very vis
+    column_labels.border.top.color = "#BDBDBD", 
+    column_labels.border.bottom.width = px(2), # top of column labs |not very vis
+    column_labels.border.bottom.color = "#BDBDBD", 
+    heading.border.bottom.width = px(2), # more visible than above
+    heading.border.bottom.color = "#BDBDBD", # more visible than above
+    table.font.size = "11.5px",
+    stub.font.size = "12px",
+    # row_group.font.weight = "bolder",
+    # column_labels.font.weight = "bolder"
+  ) %>%
+  
+  opt_vertical_padding(scale = 0.27) %>% # vert padding
+  
+   # opt_interactive() %>% # do later for scrollable display! 
+
+  cols_align(
+    align = "center",
+    columns = !c(1:7)) %>%
+  
+  tab_style( # Spanner styling 
+    style = cell_text(size = "90%"),
+    locations = cells_column_spanners()) %>%
+  
+    tab_spanner(label = "Hu_2013",
+              columns = c(Mod, Region, Exp_type, Method, sym))  %>%
+  
+  
+  tab_style( # Cell column styling! 
+    style = cell_text(size = "90%", style = "italic", color = "#808080"),
+    locations = cells_column_labels()) %>%
+  
+    tab_style( # Prevent breaking of value columns!
+    style = cell_text(whitespace = "nowrap"),
+    locations = cells_body(columns = !3)) %>%
+  
+  
+  tab_style( # gene name column styling
+    style = cell_text(size = px(12.5), style = "italic"),
+    locations = cells_body(columns = gene)) %>%
+  
+   tab_style( # region, method, & exp font smaller
+    style = cell_text(size = px(10)), 
+    locations = cells_body(columns = c(Mod, Region, Exp_type, Method))
+  ) %>%
+  
+  
+  
+  #______UP_____________
+  tab_style( # UP & ADJ P SIG!
+    style = list(cell_fill(color = "#fccad8"), cell_text(color = "#FF0099")),
+    locations = up_sig_05_loc) %>%
+  
+  tab_style( 
+    style = list(cell_fill(color = "#fddde6"), cell_text(color = "#d33682")),
+    locations = up_sig_1_loc ) %>%
+  
+  tab_style( 
+    style = list(cell_fill(color = "#FEEEF3"), cell_text(color = "#d33682")),
+    locations = up_5_loc) %>%
+  
+  tab_style(style = list(cell_text(color = "#d33682")),
+            locations = up_fc_loc) %>%
+  
+  #______DOWN_____________
+  tab_style(
+    style = list(cell_fill(color = "#C0DDF9"), cell_text(color = "#0080FF")),
+    locations = down_sig_05_loc) %>%
+  
+  tab_style(
+    style = list(cell_fill(color = "#DBECFC"),cell_text(color = "#2380c1")),
+    locations = down_sig_1_loc) %>%
+  
+  tab_style( 
+    style = list(cell_fill(color = "#EFF6FD"), cell_text(color = "#2380c1")),
+    locations = down_5_loc) %>%
+  
+    tab_style(style = list(cell_text(color = "#2380c1")),
+            locations = down_fc_loc) %>%
+  
+  
+  #_______PAPER_ARROWS_________
+  tab_style( # UP & ADJ P SIG!
+    # style = list(cell_fill(color = "#fddde6"), cell_text(color = "#d33682")),
+    # locations = list(cells_body(rows = sym == "\u2191 *", columns = c(sym)))) %>%
+    style = list(cell_fill(color = "#FDD4DF"), cell_text(color = "#E91B8E")),
+    locations = list(cells_body(rows = sym == "\u2191 *", columns = c(sym)))) %>%
+
+  
+  tab_style( # Up!
+        style = list(cell_fill(color = "#FEEEF3"), cell_text(color = "#d33682")),
+    locations = list(cells_body(rows = sym == "\u2191", columns = c(sym)))) %>%
+  
+  tab_style( # Down & ADJ P SIG!
+    # style = list(cell_fill(color = "#DBECFC"),cell_text(color = "#2380c1")),
+    # locations = list(cells_body(rows = sym == "\u2193 *", columns = c(sym)))) %>%
+    style = list(cell_fill(color = "#CEE5FB"),cell_text(color = "#1280E0")),
+    locations = list(cells_body(rows = sym == "\u2193 *", columns = c(sym)))) %>%
+  
+  tab_style( # Down!
+    style = list(cell_fill(color = "#EFF6FD"), cell_text(color = "#2380c1")),
+    locations = list(cells_body(rows = sym == "\u2193", columns = c(sym)))) %>%
+  
+  
+  #___SPANNER_COLORS____________
+  tab_style(style = list(cell_fill(color = "#AFCC9F")),
+      locations = cells_column_spanners(spanners = contains("H_EE_vs_SH"))) %>%
+  # tab_style(style = list(cell_fill(color = "#D4E4CB"),
+  #                        cell_borders(sides = c("left","right"),
+  #                                     color = "#D3D3D3")),
+  #       locations = cells_column_spanners(
+  #         spanners = matches("HxA_EE_YNG_vs_SH_YNG|HxA_EE_OLD_vs_SH_OLD"))) %>%
+  
+  tab_style(style = cell_fill(color = "#BFBBD5"),
+      locations = cells_column_spanners(spanners = contains("A_YNG_vs_OLD"))) %>%
+  # tab_style(style = list(cell_fill(color = "#DDDCE9"),
+  #                        cell_borders(sides = "left", color = "#D3D3D3")),
+  #       locations = cells_column_spanners(
+  #         spanners = matches("HxA_EE_YNG_vs_EE_OLD|HxA_SH_YNG_vs_SH_OLD"))) %>%
+
+  
+  
+   tab_style(style = list(cell_fill(color = "#F9F7ED"), 
+                          cell_borders(sides = "right", color = "#D3D3D3")),
+      locations = cells_column_spanners(spanners = contains("Hu_2013"))) %>%
+  
+ #____NAs____Grey_out_NA_values________
+    tab_style( # Non-detected grey out
+    style = list(cell_text(color = "grey70", size = px(10))),
+    locations = list(
+      cells_body(rows = is.na(description),
+        columns = c(description, sym,
+           # H_EE_vs_SH.sym:HxA_SH_YNG_vs_SH_OLD.adjp,
+            H_EE_vs_SH.sym:H_EE_vs_SH.adjp, A_YNG_vs_OLD.sym:A_YNG_vs_OLD.adjp
+           )))) %>%
+  
+    tab_style( # grey out mod column
+    style = list(cell_text(color = "grey70", size = px(10))),
+    locations = list(cells_body(rows = is.na(Mod),columns = c(Mod)))) 
+
+me_and_hu_gt  #print
+```
+
+### Checking Hu & I against others
+
+```{r}
+Hu_gene_list <- merged %>%
+  filter(Author == "Hu") %>%
+  pull(Gene_name) %>% #21
+  unique() # 16 
+
+# along with Hu_list from above (proteins acc)
+
+Hu_and_others <- merged %>%
+  filter(Uniprot_rat_accession %in% Hu_list | Gene_name %in% Hu_gene_list | Gene_name %in% c("Mapk3", "Rasal1", "Nras", "Camk2b", "Rras")) %>%
+  filter(Author %in% c("Lichti", "Perez", "Park")) %>%
+  select(Author_Year_Condition, Exp_type, Gene_name, Fold_change, Significant,
+  pvalue, Uniprot_rat_accession, sym) %>%
+   pivot_wider(names_from = Author_Year_Condition,
+              # names_sep = ".",
+              values_from = c(sym, Fold_change, pvalue),
+              names_glue = "{Author_Year_Condition}.{.value}", # need this order for gt
+              names_vary = "slowest", # clusters by columns by order! ez4gt!
+              names_sort = TRUE # sorts by order of levels in label factor!
+              ) 
+```
+
+```{r}
+Hu_and_others_gt <- Hu_and_others %>%
+
+  # select(c(gene, Used_name, description, Region, Exp_type, Method, sym,
+  #          H_EE_vs_SH.sym:HxA_SH_YNG_vs_SH_OLD.adjp, observed)) %>% # full 6
+
+    # select(c(gene, Used_name, description, Region, Exp_type, Method, sym,
+    #        H_EE_vs_SH.sym:H_EE_vs_SH.adjp, A_YNG_vs_OLD.sym:A_YNG_vs_OLD.adjp,
+    #        observed)) %>% # 2
+
+ gt(
+    groupname_col = "Exp_type", # 
+    rowname_col = "Gene_name"
+  ) %>%
+
+  # gtExtras::gt_theme_nytimes() %>%
+  
+  fmt_number(decimals = 2)  %>%
+  
+    tab_spanner_delim( delim = ".", # SPLIT 2 SPANNER HEADS
+                    split = "first", limit = 1) %>%
+  
+    tab_options(# GENERAL TABLE OPTIONS
+    table.font.size=11, # GENERAL TABLE OPTIONS
+    row_group.font.size = 13,
+
+    table.border.top.width = px(1.5),
+    table.border.bottom.width = px(2)
+  ) 
+
+
+Hu_and_others_gt 
+```
+
+### Protein Kinases & Phosphatases \| Ras Related
+
+```{r}
+smol_GTPase_fam <- mapped_comp_sym %>%
+  filter(str_detect(Protein.families, regex("Small GTPase superfamily")) |str_detect(description, "RAS protein")) %>%
+    # filter(str_detect(Protein.families, regex("Ras family", ignore_case = TRUE)) | str_detect(description, "RAS protein")) %>%
+  pull(gene)
+
+
+Kinase_Phos_fam <- mapped_comp_sym %>%
+    filter(str_detect(Protein.families, regex("Kinase|Phosphatase|Phosphodiesterase", ignore_case = TRUE))) %>%
+  pull(gene)
+
+
+park_protein_phosphatases <-  merged %>%
+  filter(Author == "Park") %>%
+  filter(str_detect(Full_name, regex("Protein Phosphatase|Calcineurin",
+                                     ignore_case = TRUE))) %>%
+  pull(Gene_name) %>% #87
+  unique() # 7
+```
+
+```{r}
+NT_ras_kin_pho_gt <- mapped_comp_sym %>%
+  
+  mutate(Type = case_when( # KINASE & PHOSPHATASE
+    str_detect(Protein.families, regex("Kinase", ignore_case = TRUE)) ~ "Kinase",
+    str_detect(Protein.families, regex("Phosphodiesterase", ignore_case = TRUE)) ~ "Phosphodiesterase",
+    str_detect(Protein.families, regex("Phosphatase", ignore_case = TRUE)) ~
+      "Phosphatase"
+  )) %>%
+  
+  
+    # mutate(Type = case_when( # Small GTPase Superfamily
+    # str_detect(Protein.families, regex("Ras family")) ~ "Ras family", # incl Di-Ras
+    # str_detect(description, "RAS protein") ~ "Ras family", # Rasal1 & Rasal2
+    # str_detect(Protein.families, regex("Arf family")) ~ "Arf family",
+    # str_detect(Protein.families, regex("Rab family")) ~ "Rab family",
+    # str_detect(Protein.families, regex("Rho family")) ~ "Rho family",
+    # .default = "Ran, Rheb, RGK, & SAR1 family" # remaining less frequent ones
+    # )) %>%
+  # mutate(Protein.families = str_replace(Protein.families, "Small GTPase superfamily, ", "")) %>% 
+  
+  select(c(gene, description, Type,  H_EE_vs_SH.sym:HxA_SH_YNG_vs_SH_OLD.adjp)) %>%
+  # select(c(gene, description, Type,  H_EE_vs_SH.sym:H_EE_vs_SH.adjp,
+  #          A_YNG_vs_OLD.sym:A_YNG_vs_OLD.adjp)) %>%
+
+  filter(gene %in%  Kinase_Phos_fam) %>%
+  # filter(gene %in% smol_GTPase_fam) %>% 
+  filter(!(is.na(gene))) %>%
+  
+  
+  # ____COMMENT IN OUR OUT DEPENDING ON TABLE! ____________________
+  # mutate(Type = case_when(
+  #   str_detect(description, regex("Kinase", ignore_case = TRUE)) ~ "Kinase",
+  #   str_detect(description, regex("Phosphatase", ignore_case = TRUE)) ~ "Phosphatase"
+  # )) %>%
+
+  
+  # #_______v1_EE_main___
+  # mutate(EE_dir = if_else(H_EE_vs_SH.log2FC > 0, "Up \u2191 in EE",
+  #                         "Down \u2193 in EE")) %>%
+  
+  # arrange(H_EE_vs_SH.adjp) %>%
+
+ #_______v2_YNG_main___
+   # mutate(YNG_dir = if_else(A_YNG_vs_OLD.log2FC > 0, "Up \u2191 in YNG",
+   #                        "Down \u2193 in YNG")) %>%
+  # arrange(A_YNG_vs_OLD.adjp) %>%
+  arrange(H_EE_vs_SH.adjp) %>%
+  
+  #_____
+  # add row number after organisation
+  mutate(row_id = as.character(row_number())) %>%
+
+  head(250) %>%
+  
+
+ gt(
+    # groupname_col = "EE_dir", # v1 -EE main
+    # groupname_col = "YNG_dir", # v2 - YNG main
+   groupname_col = "Type", # Protein Type
+    rowname_col = "row_id"
+    # rowname_col = "gene"
+  ) %>%
+
+  
+ #____STYLING____SAME_FOR_ALLL_____-no_touchy!________________
+  fmt_number(decimals = 2)  %>%
+  
+    tab_spanner_delim( delim = ".", # SPLIT 2 SPANNER HEADS
+                    split = "first", limit = 1) %>%
+  
+   cols_label(
+    description = "",
+    gene = "",
+    H_EE_vs_SH.sym = "EE",
+    HxA_EE_YNG_vs_SH_YNG.sym = "EE Y",
+    HxA_EE_OLD_vs_SH_OLD.sym = "EE O",
+    A_YNG_vs_OLD.sym = "YNG",
+    HxA_EE_YNG_vs_EE_OLD.sym = "EE Y",
+    HxA_SH_YNG_vs_SH_OLD.sym = "SH Y",
+    
+    ) %>%
+  
+  # tab_header(
+  #   title = md("Comparison of **Small GTPase Superfamily Proteins** across Housing & Age Comparisons"),
+  #   subtitle = md("`2026_07_06` - `Done by Filtering Protein.families - Small GTPase superfamily | description - RAS protein`")) %>%
+  
+    tab_header(
+    title = md("Comparison of **Kinases, Phosphatases, & Phosphodiesterases** across Housing & Age Comparisons"),
+    subtitle = md("`2026_08_11` - `Sorted by Significance in EE (Top 250 out of 465)`")) %>%
+   
+  tab_style( # STUB STYLE
+    style = list(cell_text(size = px(9), color = "#B3B3B3")),
+    locations = cells_stub()) %>%
+
+  
+
+  
+   tab_options(# GENERAL TABLE OPTIONS
+    table.border.top.width = px(2), # very top of table
+    table.border.bottom.width = px(2), # very bottom of table |not very visible
+    table.border.bottom.color = "#BDBDBD",
+    column_labels.border.top.width = px(2), # top of column labs |not very vis
+    column_labels.border.top.color = "#BDBDBD", 
+    column_labels.border.bottom.width = px(2), # top of column labs |not very vis
+    column_labels.border.bottom.color = "#BDBDBD", 
+    heading.border.bottom.width = px(2), # more visible than above
+    heading.border.bottom.color = "#BDBDBD", # more visible than above
+    table.font.size = "10px",
+     stub.font.size = "11px",
+      row_group.font.size = "12px",
+    row_group.font.weight = "bold",
+    # column_labels.font.weight = "bolder"
+  ) %>%
+  opt_vertical_padding(scale = 0.25) %>% # vert padding
+
+
+  cols_align(
+    align = "center",
+    columns = !1:2) %>%
+  
+  tab_style( # Spanner styling 
+    style = cell_text(size = "90%"),
+    locations = cells_column_spanners()) %>%
+  
+  
+  tab_style( # Cell column styling! 
+    style = cell_text(size = "90%", style = "italic", color = "#808080"),
+    locations = cells_column_labels()) %>%
+  
+    tab_style( # Prevent breaking of value columns!
+    style = cell_text(whitespace = "nowrap"),
+    locations = cells_body(columns = !1:2)) %>%
+  
+  
+  tab_style( # gene name column styling
+    style = cell_text(size = px(11), style = "italic"),
+    locations = cells_body(columns = gene)) %>%
+  
+    tab_style(
+    style = cell_text(weight = "bolder"),
+    locations = cells_body(columns = gene, 
+                           rows = grepl("Ppp", gene))) %>%
+  
+    tab_style(
+    style = cell_fill(color = "#F9F7ED"),
+    locations = cells_body(columns = gene, 
+                           rows = gene %in% park_protein_phosphatases)) %>%
+  
+  
+  #______UP_____________
+  tab_style( # UP & ADJ P SIG!
+    style = list(cell_fill(color = "#fccad8"), cell_text(color = "#FF0099")),
+    locations = up_sig_05_loc) %>%
+  
+  tab_style( 
+    style = list(cell_fill(color = "#fddde6"), cell_text(color = "#d33682")),
+    locations = up_sig_1_loc ) %>%
+  
+  tab_style( 
+    style = list(cell_fill(color = "#FEEEF3"), cell_text(color = "#d33682")),
+    locations = up_5_loc) %>%
+  
+  tab_style(style = list(cell_text(color = "#d33682")),
+            locations = up_fc_loc) %>%
+  
+  #______DOWN_____________
+  tab_style(
+    style = list(cell_fill(color = "#C0DDF9"), cell_text(color = "#0080FF")),
+    locations = down_sig_05_loc) %>%
+  
+  tab_style(
+    style = list(cell_fill(color = "#DBECFC"),
+                 cell_text(color = "#2380c1")),
+    locations = down_sig_1_loc) %>%
+  
+  tab_style( 
+    style = list(cell_fill(color = "#EFF6FD"), cell_text(color = "#2380c1")),
+    locations = down_5_loc) %>%
+  
+    tab_style(style = list(cell_text(color = "#2380c1")),
+            locations = down_fc_loc) %>%
+  
+  
+  
+  #___SPANNER_COLORS____________
+  tab_style(style = list(cell_fill(color = "#AFCC9F")),
+      locations = cells_column_spanners(spanners = contains("H_EE_vs_SH"))) %>%
+  tab_style(style = list(cell_fill(color = "#D4E4CB"),
+                         cell_borders(sides = c("left","right"),
+                                      color = "#D3D3D3")),
+        locations = cells_column_spanners(
+          spanners = matches("HxA_EE_YNG_vs_SH_YNG|HxA_EE_OLD_vs_SH_OLD"))) %>%
+  
+  tab_style(style = cell_fill(color = "#BFBBD5"),
+      locations = cells_column_spanners(spanners = contains("A_YNG_vs_OLD"))) %>%
+  tab_style(style = list(cell_fill(color = "#DDDCE9"),
+                         cell_borders(sides = "left", color = "#D3D3D3")),
+        locations = cells_column_spanners(
+          spanners = matches("HxA_EE_YNG_vs_EE_OLD|HxA_SH_YNG_vs_SH_OLD")))
+
+
+NT_ras_kin_pho_gt #print
+# NT_ras_kin_pho_RAS
+```
+
+```{r}
+
+```
+
+------------------------------------------------------------------------
+
+# 2 - Transcription & Translation
+
+### Rampon et al., 2000
+
+```{r}
+Rampon_2000 <- merged %>%
+  filter(Author == "Rampon") %>%
+  # select(Year:Uniprot_entry_name, sym)  %>%
+  select(Year:Gene_name, sym, Fold_change, Significant, Class_group)  %>%
+  mutate(Phase = sub(" .*", "", Condition)) %>%
+  # mutate(Duration = case_when(
+  #   Condition == "Early - 3_h" ~ "03_h",
+  #   Condition == "Early - 6_h" ~ "06_h",
+  #   Condition == "Late - 2_days" ~ "02_d",
+  #   Condition == "Late - 14_days" ~ "14_d"
+  # )) %>%
+    mutate(Time = case_when(
+    Condition == "Early - 3_h" ~ "T1",
+    Condition == "Early - 6_h" ~ "T2",
+    Condition == "Late - 2_days" ~ "T1",
+    Condition == "Late - 14_days" ~ "T2"
+  )) %>%
+    select(!Condition) %>% # otherwise expanded/redundancies
+  pivot_wider(names_from = Time,
+              # names_sep = ".",
+              values_from = c(sym, Fold_change, Significant),
+              names_glue = "{Time}.{.value}") %>% # need this order for gt
+  
+  group_by(Phase, Gene_name) %>%
+  slice_head(n =1)  %>% # just to rm Dnpep	Aspartyl aminopeptidase duplicate
+  ungroup()
+
+# pull protein list
+Rampon_list <- merged %>%
+  filter(Author == "Rampon") %>%
+  pull(Gene_name) %>% #110 
+  unique() # 51 unique 
+
+# pull mapped computation list
+me_and_rampon <- mapped_comp_sym %>%
+  filter(gene %in% Rampon_list) %>%
+  right_join(Rampon_2000, by = join_by("gene" == "Gene_name")) %>%
+  mutate(observed = if_else(is.na(Protein), "Not Observed", "Observed")) %>%
+  arrange(H_EE_vs_SH.adjp, A_YNG_vs_OLD.adjp) 
+
+colnames(me_and_rampon)
+```
+
+```{r}
+me_and_rampon_gt <- me_and_rampon %>%
+
+  # DO IT THE NOOBY WAY - either filter in AGE
+  # filter(Phase == "Early") %>%
+  # filter(Phase == "Late") %>%
+  filter(!is.na(description)) %>% # v3 no NAs
+  
+  mutate(Phase  = if_else(Phase == "Early", "Early - 3 & 6 hours",
+                          "Late - 2 & 14 days")) %>%
+  
+   select(c(Phase, gene, Class_group, description, 
+          T1.sym, T2.sym,
+          H_EE_vs_SH.sym:H_EE_vs_SH.adjp, A_YNG_vs_OLD.sym:A_YNG_vs_OLD.adjp)) %>% 
+  
+ gt(
+    groupname_col = "Phase", #
+      # groupname_col = c("Class_group", "Phase"), #
+    # groupname_col = "Class_group", #
+    rowname_col = "gene",
+    # row_group_as_column = TRUE
+  ) %>%
+
+  row_group_order(groups = c("Early - 3 & 6 hours", "Late - 2 & 14 days")) %>%
+  
+  fmt_number(decimals = 2)  %>%
+  
+    tab_spanner_delim( delim = ".", # SPLIT 2 SPANNER HEADS
+                    split = "first", limit = 1,
+                    columns = !c(T1.sym, T2.sym)) %>%
+  
+   cols_label(
+    description = "Protein Description",
+    gene = "",
+    Class_group = "Class/Group",
+    # T1.sym = "3 h", # Early - 3h
+    # T2.sym = "6 h", # Early - 6h
+    # T1.sym = "2 d", # Late - 2d
+    # T2.sym = "14 d", # Late - 14d
+    T1.sym = "T1",
+    T2.sym = "T2", 
+    H_EE_vs_SH.sym = "EE",
+    A_YNG_vs_OLD.sym = "YNG"
+    ) %>%
+  
+
+    #   tab_header(
+    # title = md("Comparison to **Rampon et al., 2000** across Housing & Age"),
+    # subtitle = md("`2026_08_11` - ` 35 mapped of 51/54 of curated/given | (mRNA cortex mice) | T1 & T2 -Early (3 & 6 h) & Late (2 & 14 d)`")) %>%
+
+  tab_style( # STUB STYLE
+    style = list(cell_text(size = px(11),  style = "italic")),
+    locations = cells_stub()) %>%
+
+  
+    tab_options(# GENERAL TABLE OPTIONS
+    table.border.top.width = px(2), # very top of table
+    table.border.bottom.width = px(2), # very bottom of table |not very visible
+    table.border.bottom.color = "#BDBDBD",
+    column_labels.border.top.width = px(2), # top of column labs |not very vis
+    column_labels.border.top.color = "#BDBDBD", 
+    column_labels.border.bottom.width = px(2), # top of column labs |not very vis
+    column_labels.border.bottom.color = "#BDBDBD", 
+    heading.border.bottom.width = px(2), # more visible than above
+    heading.border.bottom.color = "#BDBDBD", # more visible than above
+    table.font.size = "11.5px",
+    stub.font.size = "12px",
+    # row_group.font.weight = "bolder",
+     row_group.font.size = "12.5px",
+  ) %>%
+  
+  opt_vertical_padding(scale = 0.3) %>% # vert padding
+  
+  cols_align(
+    align = "center",
+    columns = !c(1:4)) %>%
+  
+  tab_style( # Spanner styling 
+    style = cell_text(size = "90%"),
+    locations = cells_column_spanners()) %>%
+
+    tab_spanner(label = "Rampon_2000",
+              columns = c(T1.sym, T2.sym))  %>%
+  
+  
+  tab_style( # Cell column styling! 
+    style = cell_text(size = "99%", style = "italic"),
+    locations = cells_column_labels()) %>%
+  
+    tab_style( # Prevent breaking of value columns!
+    style = cell_text(whitespace = "nowrap"),
+    locations = cells_body(columns = !1:2)) %>%
+  
+  
+  tab_style( # gene name column styling
+    style = cell_text(size = px(12.5), style = "italic"),
+    locations = cells_body(columns = gene)) %>%
+  
+  tab_style( # CLASS_GROUP - comment in & out as needed 
+    style = cell_text(size = px(10), weight = "lighter"),
+    locations = cells_body(columns = Class_group)) %>%
+  
+  
+  
+  #______UP_____________
+  tab_style( # UP & ADJ P SIG!
+    style = list(cell_fill(color = "#fccad8"), cell_text(color = "#FF0099")),
+    locations = up_sig_05_loc) %>%
+  
+  tab_style( 
+    style = list(cell_fill(color = "#fddde6"), cell_text(color = "#d33682")),
+    locations = up_sig_1_loc ) %>%
+  
+  tab_style( 
+    style = list(cell_fill(color = "#FEEEF3"), cell_text(color = "#d33682")),
+    locations = up_5_loc) %>%
+  
+  tab_style(style = list(cell_text(color = "#d33682")),
+            locations = up_fc_loc) %>%
+  
+  #______DOWN_____________
+  tab_style(
+    style = list(cell_fill(color = "#C0DDF9"), cell_text(color = "#0080FF")),
+    locations = down_sig_05_loc) %>%
+  
+  tab_style(
+    style = list(cell_fill(color = "#DBECFC"),cell_text(color = "#2380c1")),
+    locations = down_sig_1_loc) %>%
+  
+  tab_style( 
+    style = list(cell_fill(color = "#EFF6FD"), cell_text(color = "#2380c1")),
+    locations = down_5_loc) %>%
+  
+    tab_style(style = list(cell_text(color = "#2380c1")),
+            locations = down_fc_loc) %>%
+  
+  
+  ##_______PAPER_ARROWS_________
+  ##_T1_______
+  tab_style( # UP & ADJ P SIG!
+    style = list(cell_fill(color = "#fddde6"), cell_text(color = "#d33682")),
+    locations = list(cells_body(rows = T1.sym == "\u2191 *", columns = T1.sym))
+    ) %>%
+  
+  tab_style( # Up!
+        style = list(cell_fill(color = "#FEEEF3"), cell_text(color = "#d33682")),
+    locations = list(cells_body(rows = T1.sym == "\u2191", columns = T1.sym))) %>%
+  
+  tab_style( # Down & ADJ P SIG!
+    style = list(cell_fill(color = "#DBECFC"),cell_text(color = "#2380c1")),
+    locations = list(cells_body(rows = T1.sym == "\u2193 *", columns = T1.sym))
+    ) %>%
+  
+  tab_style( # Down!
+    style = list(cell_fill(color = "#EFF6FD"), cell_text(color = "#2380c1")),
+    locations = list(cells_body(rows = T1.sym == "\u2193", columns = T1.sym))) %>%
+  
+  ##_T2__________
+    tab_style( # UP & ADJ P SIG!
+    style = list(cell_fill(color = "#fddde6"), cell_text(color = "#d33682")),
+    locations = list(cells_body(rows = T2.sym == "\u2191 *", columns = T2.sym))
+    ) %>%
+  
+  tab_style( # Up!
+        style = list(cell_fill(color = "#FEEEF3"), cell_text(color = "#d33682")),
+    locations = list(cells_body(rows = T2.sym == "\u2191", columns = T2.sym))) %>%
+  
+  tab_style( # Down & ADJ P SIG!
+    style = list(cell_fill(color = "#DBECFC"),cell_text(color = "#2380c1")),
+    locations = list(cells_body(rows = T2.sym == "\u2193 *", columns = T2.sym))
+    ) %>%
+  
+  tab_style( # Down!
+    style = list(cell_fill(color = "#EFF6FD"), cell_text(color = "#2380c1")),
+    locations = list(cells_body(rows = T2.sym == "\u2193", columns = T2.sym))) %>%
+  
+  
+  
+  ##__________________________________________________________
+  #___SPANNER_COLORS____________
+  tab_style(style = list(cell_fill(color = "#AFCC9F")),
+      locations = cells_column_spanners(spanners = contains("H_EE_vs_SH"))) %>%
+  
+  tab_style(style = cell_fill(color = "#BFBBD5"),
+      locations = cells_column_spanners(spanners = contains("A_YNG_vs_OLD"))) %>%
+
+  
+  
+   tab_style(style = list(cell_fill(color = "#F9F7ED"), 
+                          cell_borders(sides = "right", color = "#D3D3D3")),
+      locations = cells_column_spanners(spanners = contains("Rampon_2000"))) %>%
+  
+ #____NAs____Grey_out_NA_values________
+    tab_style( # Down & ADJ P SIG!
+    style = list(cell_text(color = "grey70", size = px(10))),
+    locations = list(
+      cells_body(rows = is.na(description),
+        columns = c(description,
+                   T1.sym,
+           # H_EE_vs_SH.sym:HxA_SH_YNG_vs_SH_OLD.adjp,
+            H_EE_vs_SH.sym:H_EE_vs_SH.adjp, A_YNG_vs_OLD.sym:A_YNG_vs_OLD.adjp
+           ))
+    )
+  )
+
+me_and_rampon_gt  
+```
+
+### Park et al., 2015
+
+```{r}
+park_2015 <- merged %>%
+  filter(Author == "Park") %>%
+  select(Year:Uniprot_entry_name, sym) 
+
+# pull protein list
+park_list <- merged %>%
+  filter(Author == "Park") %>%
+  pull(Gene_name) %>% #870
+  unique() # 870
+
+# pull mapped computation list
+me_and_park <- mapped_comp_sym %>%
+  filter(gene %in% park_list) %>%
+  right_join(park_2015, by = join_by("gene" == "Gene_name")) %>%
+  mutate(observed = if_else(is.na(gene), "Not Observed", "Observed")) %>%
+  mutate(park_dir = if_else(In_EE == "up",
+  "Up \u2191 in EE - (mice hippocampal (all ages) - mRNA transcriptomics)",
+  "Down \u2193 in EE - (mice hippocampal (all ages) - mRNA transcriptomics)")) %>%
+    filter(H_EE_vs_SH.adjp <= 0.5 | A_YNG_vs_OLD.adjp <= 0.3) %>%
+  arrange(H_EE_vs_SH.adjp) 
+
+colnames(me_and_park)
+
+park_pp_calcineurin <-  merged %>%
+  filter(Author == "Park") %>%
+  filter(str_detect(Full_name, regex("Protein Phosphatase|Calcineurin",
+                                     ignore_case = TRUE))) %>%
+  pull(Gene_name) %>% #87
+  unique() # 7 - Ppp3ca(calcineruin), Ppp1r1a(prot phosphatase inhib 1 subunit)
+```
+
+```{r}
+me_and_park_gt <- head(me_and_park, 56) %>%
+
+    select(c(gene, description, sym,
+           H_EE_vs_SH.sym:H_EE_vs_SH.adjp, A_YNG_vs_OLD.sym:A_YNG_vs_OLD.adjp,
+           park_dir)) %>% # 2
+
+ gt(
+    groupname_col = "park_dir", # 
+    rowname_col = "gene"
+  ) %>%
+
+  fmt_number(decimals = 2)  %>%
+  
+    tab_spanner_delim( delim = ".", # SPLIT 2 SPANNER HEADS
+                    split = "first", limit = 1) %>%
+  
+   cols_label(
+    description = "Protein Description",
+    gene = "",
+    sym = "EE", 
+    H_EE_vs_SH.sym = "EE",
+    A_YNG_vs_OLD.sym = "YNG",
+    ) %>%
+  
+    # tab_header(
+    # title = md("Comparison to **Park et al., 2015** across Housing & Age"),
+    # subtitle = md("`2026_10_03` - `Top 50 overlapping (by EE - adj.p <0.5 & age adj p<0.3) | 870 mapped & 575 NA | (mRNA Hip Mice)`")) %>%
+  
+
+  tab_style( # STUB STYLE
+    style = list(cell_text(size = px(11.5),  style = "italic")),
+    locations = cells_stub()) %>%
+
+  
+    tab_options(# GENERAL TABLE OPTIONS
+    table.border.top.width = px(2), # very top of table
+    table.border.bottom.width = px(2), # very bottom of table |not very visible
+    table.border.bottom.color = "#BDBDBD",
+    column_labels.border.top.width = px(2), # top of column labs |not very vis
+    column_labels.border.top.color = "#BDBDBD", 
+    column_labels.border.bottom.width = px(2), # top of column labs |not very vis
+    column_labels.border.bottom.color = "#BDBDBD", 
+    heading.border.bottom.width = px(2), # more visible than above
+    heading.border.bottom.color = "#BDBDBD", # more visible than above
+    table.font.size = "11.5px",
+     stub.font.size = "12px",
+    #row_group.font.weight = "bold",
+  ) %>%
+  
+  opt_vertical_padding(scale = 0.3) %>% # vert padding
+  
+  cols_align(
+    align = "center",
+    columns = !c(1:2)) %>%
+  
+  tab_style( # Spanner styling 
+    style = cell_text(size = "90%"),
+    locations = cells_column_spanners()) %>%
+
+    tab_spanner(label = "Park_2015",
+              columns = c(sym))  %>%
+  
+  
+  tab_style( # Cell column styling! 
+    style = cell_text(size = "99%", style = "italic"),
+    locations = cells_column_labels()) %>%
+  
+    tab_style( # Prevent breaking of value columns!
+    style = cell_text(whitespace = "nowrap"),
+    locations = cells_body(columns = !1:2)) %>%
+  
+  
+  tab_style( # gene name column styling
+    style = cell_text(size = px(12.5), style = "italic"),
+    locations = cells_body(columns = gene)) %>%
+  
+   cols_width(
+    starts_with("description") ~ px(275)) %>%
+  
+  #  tab_style( # region, method, & exp font smaller
+  #   style = cell_text(size = px(10)), 
+  #   locations = cells_body(columns = c(Region, Exp_type, Method))
+  # ) %>%
+  # 
+  
+  
+  #______UP_____________
+  tab_style( # UP & ADJ P SIG!
+    style = list(cell_fill(color = "#fccad8"), cell_text(color = "#FF0099")),
+    locations = up_sig_05_loc) %>%
+  
+  tab_style( 
+    style = list(cell_fill(color = "#fddde6"), cell_text(color = "#d33682")),
+    locations = up_sig_1_loc ) %>%
+  
+  tab_style( 
+    style = list(cell_fill(color = "#FEEEF3"), cell_text(color = "#d33682")),
+    locations = up_5_loc) %>%
+  
+  tab_style(style = list(cell_text(color = "#d33682")),
+            locations = up_fc_loc) %>%
+  
+  #______DOWN_____________
+  tab_style(
+    style = list(cell_fill(color = "#C0DDF9"), cell_text(color = "#0080FF")),
+    locations = down_sig_05_loc) %>%
+  
+  tab_style(
+    style = list(cell_fill(color = "#DBECFC"),cell_text(color = "#2380c1")),
+    locations = down_sig_1_loc) %>%
+  
+  tab_style( 
+    style = list(cell_fill(color = "#EFF6FD"), cell_text(color = "#2380c1")),
+    locations = down_5_loc) %>%
+  
+    tab_style(style = list(cell_text(color = "#2380c1")),
+            locations = down_fc_loc) %>%
+  
+  
+  #_______PAPER_ARROWS_________
+  tab_style( # UP & ADJ P SIG!
+      style = list(cell_fill(color = "#FDD4DF"), cell_text(color = "#E91B8E")),
+    locations = list(cells_body(rows = sym == "\u2191 *", columns = c(sym)))) %>%
+
+  tab_style( # Up!
+        style = list(cell_fill(color = "#FEE6ED"), cell_text(color = "#d33682")),
+    locations = list(cells_body(rows = sym == "\u2191", columns = c(sym)))) %>%
+  
+  tab_style( # Down & ADJ P SIG!
+   style = list(cell_fill(color = "#CEE5FB"),cell_text(color = "#1280E0")),
+    locations = list(cells_body(rows = sym == "\u2193 *", columns = c(sym)))) %>%
+  
+  tab_style( # Down!
+    style = list(cell_fill(color = "#E5F1FD"), cell_text(color = "#2380c1")),
+    locations = list(cells_body(rows = sym == "\u2193", columns = c(sym)))) %>%
+  
+  
+  #___SPANNER_COLORS____________
+  tab_style(style = list(cell_fill(color = "#AFCC9F")),
+      locations = cells_column_spanners(spanners = contains("H_EE_vs_SH"))) %>%
+  # tab_style(style = list(cell_fill(color = "#D4E4CB"),
+  #                        cell_borders(sides = c("left","right"),
+  #                                     color = "#D3D3D3")),
+  #       locations = cells_column_spanners(
+  #         spanners = matches("HxA_EE_YNG_vs_SH_YNG|HxA_EE_OLD_vs_SH_OLD"))) %>%
+  
+  tab_style(style = cell_fill(color = "#BFBBD5"),
+      locations = cells_column_spanners(spanners = contains("A_YNG_vs_OLD"))) %>%
+  # tab_style(style = list(cell_fill(color = "#DDDCE9"),
+  #                        cell_borders(sides = "left", color = "#D3D3D3")),
+  #       locations = cells_column_spanners(
+  #         spanners = matches("HxA_EE_YNG_vs_EE_OLD|HxA_SH_YNG_vs_SH_OLD"))) %>%
+
+  
+  
+   tab_style(style = list(cell_fill(color = "#F9F7ED"), 
+                          cell_borders(sides = "right", color = "#D3D3D3")),
+      locations = cells_column_spanners(spanners = contains("Park_2015"))) %>%
+  
+ #____NAs____Grey_out_NA_values________
+    tab_style( # Down & ADJ P SIG!
+    style = list(cell_text(color = "grey70", size = px(10))),
+    locations = list(
+      cells_body(rows = is.na(description),
+        columns = c(description, sym,
+           # H_EE_vs_SH.sym:HxA_SH_YNG_vs_SH_OLD.adjp,
+            H_EE_vs_SH.sym:H_EE_vs_SH.adjp, A_YNG_vs_OLD.sym:A_YNG_vs_OLD.adjp
+           ))
+    )
+  )
+  
+
+me_and_park_gt  #print
+```
+
+### Arroyo et al., 2020
+
+```{r}
+Arroyo_2020 <- merged %>%
+  filter(Author == "Arroyo") %>%
+  select(Year:Uniprot_entry_name, sym) 
+
+# pull protein list
+Arroyo_list <- merged %>%
+  filter(Author == "Arroyo") %>%
+  pull(Gene_name) %>% #56
+  unique() # 56
+
+# pull mapped computation list
+me_and_arroyo <- mapped_comp_sym %>%
+  filter(gene %in% Arroyo_list) %>%
+  right_join(Arroyo_2020, by = join_by("gene" == "Gene_name")) %>%
+  mutate(observed = if_else(is.na(gene), "Not Observed", "Observed")) %>%
+  mutate(arroyo_dir = if_else(In_EE == "up",
+  "Up \u2191 in EE - (pigs hippocampal - iTRAQ proteomics)",
+  "Down \u2193 in EE - (pigs hippocampal- iTRAQ proteomics)")) %>%
+    # filter(H_EE_vs_SH.adjp <= 0.5 | A_YNG_vs_OLD.adjp <= 0.3) %>%
+  arrange(H_EE_vs_SH.adjp) 
+
+
+colnames(me_and_arroyo)
+```
+
+```{r}
+me_and_arroyo_gt <- me_and_arroyo %>%
+
+    select(c(gene, description, sym, 
+           H_EE_vs_SH.sym:H_EE_vs_SH.adjp, A_YNG_vs_OLD.sym:A_YNG_vs_OLD.adjp,
+           arroyo_dir)) %>% # 2
+  
+  # head(40) %>%
+
+ gt(
+    groupname_col = "arroyo_dir", # 
+    rowname_col = "gene"
+  ) %>%
+
+  fmt_number(decimals = 2)  %>%
+  
+    tab_spanner_delim( delim = ".", # SPLIT 2 SPANNER HEADS
+                    split = "first", limit = 1) %>%
+  
+   cols_label(
+    description = "Protein Description",
+    gene = "",
+    sym = "EE", 
+    H_EE_vs_SH.sym = "EE",
+    A_YNG_vs_OLD.sym = "YNG",
+    ) %>%
+  
+
+    #    tab_header(
+    # title = md("Comparison to **Arroyo et al., 2020** across Housing & Age"),
+    # subtitle = md("`2026_10_03` - `56 sig given & mapped | (Prot Hip Pigs)`")) %>%
+
+  tab_style( # STUB STYLE
+    style = list(cell_text(size = px(11.5),  style = "italic")),
+    locations = cells_stub()) %>%
+
+  
+    tab_options(# GENERAL TABLE OPTIONS
+    table.border.top.width = px(2), # very top of table
+    table.border.bottom.width = px(2), # very bottom of table |not very visible
+    table.border.bottom.color = "#BDBDBD",
+    column_labels.border.top.width = px(2), # top of column labs |not very vis
+    column_labels.border.top.color = "#BDBDBD", 
+    column_labels.border.bottom.width = px(2), # top of column labs |not very vis
+    column_labels.border.bottom.color = "#BDBDBD", 
+    heading.border.bottom.width = px(2), # more visible than above
+    heading.border.bottom.color = "#BDBDBD", # more visible than above
+    table.font.size = "11.5px",
+     stub.font.size = "12px",
+    #row_group.font.weight = "bold",
+  ) %>%
+  
+  opt_vertical_padding(scale = 0.3) %>% # vert padding
+  
+  cols_align(
+    align = "center",
+    columns = !c(1:2)) %>%
+  
+  tab_style( # Spanner styling 
+    style = cell_text(size = "90%"),
+    locations = cells_column_spanners()) %>%
+
+    tab_spanner(label = "Arroyo_2020",
+              columns = c(sym))  %>%
+  
+  
+  tab_style( # Cell column styling! 
+    style = cell_text(size = "99%", style = "italic"),
+    locations = cells_column_labels()) %>%
+  
+    tab_style( # Prevent breaking of value columns!
+    style = cell_text(whitespace = "nowrap"),
+    locations = cells_body(columns = !1:2)) %>%
+  
+    cols_width(
+    starts_with("description") ~ px(275)) %>%
+  
+  tab_style( # gene name column styling
+    style = cell_text(size = px(12.5), style = "italic"),
+    locations = cells_body(columns = gene)) %>%
+  
+  #  tab_style( # region, method, & exp font smaller
+  #   style = cell_text(size = px(10)), 
+  #   locations = cells_body(columns = c(Region, Exp_type, Method))
+  # ) %>%
+  # 
+  
+  
+  #______UP_____________
+  tab_style( # UP & ADJ P SIG!
+    style = list(cell_fill(color = "#fccad8"), cell_text(color = "#FF0099")),
+    locations = up_sig_05_loc) %>%
+  
+  tab_style( 
+    style = list(cell_fill(color = "#fddde6"), cell_text(color = "#d33682")),
+    locations = up_sig_1_loc ) %>%
+  
+  tab_style( 
+    style = list(cell_fill(color = "#FEEEF3"), cell_text(color = "#d33682")),
+    locations = up_5_loc) %>%
+  
+  tab_style(style = list(cell_text(color = "#d33682")),
+            locations = up_fc_loc) %>%
+  
+  #______DOWN_____________
+  tab_style(
+    style = list(cell_fill(color = "#C0DDF9"), cell_text(color = "#0080FF")),
+    locations = down_sig_05_loc) %>%
+  
+  tab_style(
+    style = list(cell_fill(color = "#DBECFC"),cell_text(color = "#2380c1")),
+    locations = down_sig_1_loc) %>%
+  
+  tab_style( 
+    style = list(cell_fill(color = "#EFF6FD"), cell_text(color = "#2380c1")),
+    locations = down_5_loc) %>%
+  
+    tab_style(style = list(cell_text(color = "#2380c1")),
+            locations = down_fc_loc) %>%
+  
+  
+  #_______PAPER_ARROWS_________
+  tab_style( # UP & ADJ P SIG!
+      style = list(cell_fill(color = "#FDD4DF"), cell_text(color = "#E91B8E")),
+    locations = list(cells_body(rows = sym == "\u2191 *", columns = c(sym)))) %>%
+
+  tab_style( # Up!
+        style = list(cell_fill(color = "#FEE6ED"), cell_text(color = "#d33682")),
+    locations = list(cells_body(rows = sym == "\u2191", columns = c(sym)))) %>%
+  
+  tab_style( # Down & ADJ P SIG!
+   style = list(cell_fill(color = "#CEE5FB"),cell_text(color = "#1280E0")),
+    locations = list(cells_body(rows = sym == "\u2193 *", columns = c(sym)))) %>%
+  
+  tab_style( # Down!
+    style = list(cell_fill(color = "#E5F1FD"), cell_text(color = "#2380c1")),
+    locations = list(cells_body(rows = sym == "\u2193", columns = c(sym)))) %>%
+  
+  
+  #___SPANNER_COLORS____________
+  tab_style(style = list(cell_fill(color = "#AFCC9F")),
+      locations = cells_column_spanners(spanners = contains("H_EE_vs_SH"))) %>%
+  # tab_style(style = list(cell_fill(color = "#D4E4CB"),
+  #                        cell_borders(sides = c("left","right"),
+  #                                     color = "#D3D3D3")),
+  #       locations = cells_column_spanners(
+  #         spanners = matches("HxA_EE_YNG_vs_SH_YNG|HxA_EE_OLD_vs_SH_OLD"))) %>%
+  
+  tab_style(style = cell_fill(color = "#BFBBD5"),
+      locations = cells_column_spanners(spanners = contains("A_YNG_vs_OLD"))) %>%
+  # tab_style(style = list(cell_fill(color = "#DDDCE9"),
+  #                        cell_borders(sides = "left", color = "#D3D3D3")),
+  #       locations = cells_column_spanners(
+  #         spanners = matches("HxA_EE_YNG_vs_EE_OLD|HxA_SH_YNG_vs_SH_OLD"))) %>%
+
+  
+  
+   tab_style(style = list(cell_fill(color = "#F9F7ED"), 
+                          cell_borders(sides = "right", color = "#D3D3D3")),
+      locations = cells_column_spanners(spanners = contains("Arroyo_2020"))) %>%
+  
+ #____NAs____Grey_out_NA_values________
+    tab_style( # Down & ADJ P SIG!
+    style = list(cell_text(color = "grey70", size = px(9.5))),
+    locations = list(
+      cells_body(rows = is.na(description),
+        columns = c(description, sym,
+           # H_EE_vs_SH.sym:HxA_SH_YNG_vs_SH_OLD.adjp,
+            H_EE_vs_SH.sym:H_EE_vs_SH.adjp, A_YNG_vs_OLD.sym:A_YNG_vs_OLD.adjp
+           ))
+    )
+  )
+  
+
+me_and_arroyo_gt  #print
+```
+
+### Zhang et al., 2024
+
+```{r}
+Zhang_2024 <- merged %>%
+  filter(Author == "Zhang") %>%
+  select(Year:Uniprot_entry_name, sym) 
+
+# pull protein list
+Zhang_list <- merged %>%
+  filter(Author == "Zhang") %>%
+  pull(Gene_name) %>% #56
+  unique() # 56
+
+# pull mapped computation list
+me_and_zhang<- mapped_comp_sym %>%
+  filter(gene %in% Zhang_list) %>%
+  right_join(Zhang_2024, by = join_by("gene" == "Gene_name")) %>%
+  mutate(observed = if_else(is.na(Protein), "Not Observed", "Observed")) %>%
+    mutate(zhang_dir = if_else(In_EE == "up",
+  "Up \u2191 in EE - (mice mPFC - proteomics)",
+  "Down \u2193 in EE - (mice mPFC - proteomics)")) %>%
+  arrange(H_EE_vs_SH.adjp)
+
+colnames(me_and_zhang)
+```
+
+```{r}
+me_and_zhang_gt <- me_and_zhang %>%
+
+    select(c(gene, description, sym, 
+           H_EE_vs_SH.sym:H_EE_vs_SH.adjp, A_YNG_vs_OLD.sym:A_YNG_vs_OLD.adjp,
+           zhang_dir)) %>% # 2
+  
+  head(33) %>%
+
+ gt(
+    groupname_col = "zhang_dir", # 
+    rowname_col = "gene"
+  ) %>%
+
+  fmt_number(decimals = 2)  %>%
+  
+    tab_spanner_delim( delim = ".", # SPLIT 2 SPANNER HEADS
+                    split = "first", limit = 1) %>%
+  
+   cols_label(
+    description = "Protein Description",
+    gene = "",
+    sym = "EE", 
+    H_EE_vs_SH.sym = "EE",
+    A_YNG_vs_OLD.sym = "YNG",
+    ) %>%
+  
+    # 
+    #    tab_header(
+    # title = md("Comparison to **Zhang et al., 2024** across Housing & Age"),
+    # subtitle = md("`2026_08_10` - ` 28 mapped of 32 sig given | (Prot mPFC mice)`")) %>%
+
+  tab_style( # STUB STYLE
+    style = list(cell_text(size = px(11),  style = "italic")),
+    locations = cells_stub()) %>%
+
+  
+    tab_options(# GENERAL TABLE OPTIONS
+    table.border.top.width = px(2), # very top of table
+    table.border.bottom.width = px(2), # very bottom of table |not very visible
+    table.border.bottom.color = "#BDBDBD",
+    column_labels.border.top.width = px(2), # top of column labs |not very vis
+    column_labels.border.top.color = "#BDBDBD", 
+    column_labels.border.bottom.width = px(2), # top of column labs |not very vis
+    column_labels.border.bottom.color = "#BDBDBD", 
+    heading.border.bottom.width = px(2), # more visible than above
+    heading.border.bottom.color = "#BDBDBD", # more visible than above
+    table.font.size = "11px",
+     stub.font.size = "11.5px",
+    #row_group.font.weight = "bold",
+  ) %>%
+  
+  opt_vertical_padding(scale = 0.2) %>% # vert padding
+  
+  cols_align(
+    align = "center",
+    columns = !c(1:2)) %>%
+  
+  tab_style( # Spanner styling 
+    style = cell_text(size = "90%"),
+    locations = cells_column_spanners()) %>%
+
+    tab_spanner(label = "Zhang_2024",
+              columns = c(sym))  %>%
+  
+  
+  tab_style( # Cell column styling! 
+    style = cell_text(size = "99%", style = "italic"),
+    locations = cells_column_labels()) %>%
+  
+    tab_style( # Prevent breaking of value columns!
+    style = cell_text(whitespace = "nowrap"),
+    locations = cells_body(columns = !1:2)) %>%
+  
+  
+  tab_style( # gene name column styling
+    style = cell_text(size = px(12.5), style = "italic"),
+    locations = cells_body(columns = gene)) %>%
+  
+  #  tab_style( # region, method, & exp font smaller
+  #   style = cell_text(size = px(10)), 
+  #   locations = cells_body(columns = c(Region, Exp_type, Method))
+  # ) %>%
+  # 
+  
+  
+  #______UP_____________
+  tab_style( # UP & ADJ P SIG!
+    style = list(cell_fill(color = "#fccad8"), cell_text(color = "#FF0099")),
+    locations = up_sig_05_loc) %>%
+  
+  tab_style( 
+    style = list(cell_fill(color = "#fddde6"), cell_text(color = "#d33682")),
+    locations = up_sig_1_loc ) %>%
+  
+  tab_style( 
+    style = list(cell_fill(color = "#FEEEF3"), cell_text(color = "#d33682")),
+    locations = up_5_loc) %>%
+  
+  tab_style(style = list(cell_text(color = "#d33682")),
+            locations = up_fc_loc) %>%
+  
+  #______DOWN_____________
+  tab_style(
+    style = list(cell_fill(color = "#C0DDF9"), cell_text(color = "#0080FF")),
+    locations = down_sig_05_loc) %>%
+  
+  tab_style(
+    style = list(cell_fill(color = "#DBECFC"),cell_text(color = "#2380c1")),
+    locations = down_sig_1_loc) %>%
+  
+  tab_style( 
+    style = list(cell_fill(color = "#EFF6FD"), cell_text(color = "#2380c1")),
+    locations = down_5_loc) %>%
+  
+    tab_style(style = list(cell_text(color = "#2380c1")),
+            locations = down_fc_loc) %>%
+  
+  
+  #_______PAPER_ARROWS_________
+  tab_style( # UP & ADJ P SIG!
+    style = list(cell_fill(color = "#fddde6"), cell_text(color = "#d33682")),
+    locations = list(cells_body(rows = sym == "\u2191 *", columns = c(sym)))) %>%
+  
+  tab_style( # Up!
+        style = list(cell_fill(color = "#FEEEF3"), cell_text(color = "#d33682")),
+    locations = list(cells_body(rows = sym == "\u2191", columns = c(sym)))) %>%
+  
+  tab_style( # Down & ADJ P SIG!
+    style = list(cell_fill(color = "#DBECFC"),cell_text(color = "#2380c1")),
+    locations = list(cells_body(rows = sym == "\u2193 *", columns = c(sym)))) %>%
+  
+  tab_style( # Down!
+    style = list(cell_fill(color = "#EFF6FD"), cell_text(color = "#2380c1")),
+    locations = list(cells_body(rows = sym == "\u2193", columns = c(sym)))) %>%
+  
+  
+  #___SPANNER_COLORS____________
+  tab_style(style = list(cell_fill(color = "#AFCC9F")),
+      locations = cells_column_spanners(spanners = contains("H_EE_vs_SH"))) %>%
+  
+  tab_style(style = cell_fill(color = "#BFBBD5"),
+      locations = cells_column_spanners(spanners = contains("A_YNG_vs_OLD"))) %>%
+
+  
+  
+   tab_style(style = list(cell_fill(color = "#F9F7ED"), 
+                          cell_borders(sides = "right", color = "#D3D3D3")),
+      locations = cells_column_spanners(spanners = contains("Zhang_2024"))) %>%
+  
+ #____NAs____Grey_out_NA_values________
+    tab_style( # Down & ADJ P SIG!
+    style = list(cell_text(color = "grey70", size = px(9))),
+    locations = list(
+      cells_body(rows = is.na(description),
+        columns = c(description, sym,
+           # H_EE_vs_SH.sym:HxA_SH_YNG_vs_SH_OLD.adjp,
+            H_EE_vs_SH.sym:H_EE_vs_SH.adjp, A_YNG_vs_OLD.sym:A_YNG_vs_OLD.adjp
+           ))
+    )
+  )
+  
+
+me_and_zhang_gt  #print
+```
+
+------------------------------------------------------------------------
+
+# 3 - Synapse
+
+### Borgmeyer et al., 2021
+
+```{r}
+Borgmeyer_2021 <- merged %>%
+  filter(Author == "Borgmeyer") %>%
+  select(Year:Uniprot_entry_name, sym)  %>%
+  distinct(Gene_name, .keep_all = TRUE)
+  
+
+# pull protein list
+Borgmeyer_list <- merged %>%
+  filter(Author == "Borgmeyer") %>%
+  pull(Gene_name) %>% #209
+  unique() # 209
+
+# pull mapped computation list
+me_and_borgmeyer <- mapped_comp_sym %>%
+  filter(gene %in% Borgmeyer_list) %>%
+  right_join(Borgmeyer_2021, by = join_by("gene" == "Gene_name")) %>%
+  mutate(observed = if_else(is.na(gene), "Not Observed", "Observed")) %>%
+  mutate(borg_dir = if_else(In_EE == "up",
+  "Up \u2191 in EE - (hippocampal - synaptic junction proteomics)",
+  "Down \u2193 in EE - (hippocampal - synaptic junction proteomics)"
+    )) %>%
+  
+  filter(H_EE_vs_SH.adjp <= 0.5 | A_YNG_vs_OLD.adjp <= 0.3) %>%
+  arrange(H_EE_vs_SH.adjp)
+  
+  # arrange(H_EE_vs_SH.adjp,  A_YNG_vs_OLD.adjp) # H_EE_vs_SH.adjp,
+
+colnames(me_and_borgmeyer)
+```
+
+```{r}
+me_and_borgmeyer_gt <- me_and_borgmeyer %>%
+  
+    # filter(gene %in% gene_checklist) %>%
+  
+  # head(55) %>%
+
+    select(c(gene, description, sym,
+           H_EE_vs_SH.sym:H_EE_vs_SH.adjp, A_YNG_vs_OLD.sym:A_YNG_vs_OLD.adjp,
+           borg_dir)) %>% # 2
+  
+  # select(c(gene, description, Fold_change, pvalue, sym, 
+  #          H_EE_vs_SH.sym:HxA_SH_YNG_vs_SH_OLD.adjp, observed)) %>% # full 6
+
+ gt(
+    # groupname_col = "observed", #
+     groupname_col = "borg_dir", #
+    rowname_col = "gene"
+  ) %>%
+
+  fmt_number(decimals = 2)  %>%
+  
+    tab_spanner_delim( delim = ".", # SPLIT 2 SPANNER HEADS
+                    split = "first", limit = 1) %>%
+  
+   cols_label(
+    description = "Protein Description",
+    gene = "",
+    sym = "EE", 
+    H_EE_vs_SH.sym = "EE",
+    A_YNG_vs_OLD.sym = "YNG",
+    # Fold_change = "FC",
+    # pvalue = "adj.p"
+    ) %>%
+  
+
+    # tab_header(
+    # title = md("Comparison to **Borgmeyer et al., 2021** across Housing & Age"),
+    # subtitle = md("`2026_08_10` - `| Top 44 (either or adj.p <0.3 in EE or AGE) sorted by EE - 170/178 sig given mapped | (Prot Hip (Syn) Mice)`")) %>%
+
+  tab_style( # STUB STYLE
+    style = list(cell_text(size = px(11.5),  style = "italic")),
+    locations = cells_stub()) %>%
+
+  
+    tab_options(# GENERAL TABLE OPTIONS
+    table.border.top.width = px(2), # very top of table
+    table.border.bottom.width = px(2), # very bottom of table |not very visible
+    table.border.bottom.color = "#BDBDBD",
+    column_labels.border.top.width = px(2), # top of column labs |not very vis
+    column_labels.border.top.color = "#BDBDBD", 
+    column_labels.border.bottom.width = px(2), # top of column labs |not very vis
+    column_labels.border.bottom.color = "#BDBDBD", 
+    heading.border.bottom.width = px(2), # more visible than above
+    heading.border.bottom.color = "#BDBDBD", # more visible than above
+    table.font.size = "11.5px",
+     stub.font.size = "12.5px",
+  ) %>%
+  
+  opt_vertical_padding(scale = 0.22) %>% # vert padding
+  
+  cols_align(
+    align = "center",
+    columns = !c(1:2)) %>%
+  
+  tab_style( # Spanner styling 
+    style = cell_text(size = "90%"),
+    locations = cells_column_spanners()) %>%
+
+    tab_spanner(label = "Borgmeyer_2021",
+              columns = c(sym))  %>%
+  
+  
+  tab_style( # Cell column styling! 
+    style = cell_text(size = "99%", style = "italic"),
+    locations = cells_column_labels()) %>%
+  
+    tab_style( # Prevent breaking of value columns!
+    style = cell_text(whitespace = "nowrap"),
+    locations = cells_body(columns = !1:2)) %>%
+  
+  
+  tab_style( # gene name column styling
+    style = cell_text(size = px(13), style = "italic"),
+    locations = cells_body(columns = gene)) %>%
+  
+  
+  #______UP_____________
+  tab_style( # UP & ADJ P SIG!
+    style = list(cell_fill(color = "#fccad8"), cell_text(color = "#FF0099")),
+    locations = up_sig_05_loc) %>%
+  
+  tab_style( 
+    style = list(cell_fill(color = "#fddde6"), cell_text(color = "#d33682")),
+    locations = up_sig_1_loc ) %>%
+  
+  tab_style( 
+    style = list(cell_fill(color = "#FEEEF3"), cell_text(color = "#d33682")),
+    locations = up_5_loc) %>%
+  
+  tab_style(style = list(cell_text(color = "#d33682")),
+            locations = up_fc_loc) %>%
+  
+  #______DOWN_____________
+  tab_style(
+    style = list(cell_fill(color = "#C0DDF9"), cell_text(color = "#0080FF")),
+    locations = down_sig_05_loc) %>%
+  
+  tab_style(
+    style = list(cell_fill(color = "#DBECFC"),cell_text(color = "#2380c1")),
+    locations = down_sig_1_loc) %>%
+  
+  tab_style( 
+    style = list(cell_fill(color = "#EFF6FD"), cell_text(color = "#2380c1")),
+    locations = down_5_loc) %>%
+  
+    tab_style(style = list(cell_text(color = "#2380c1")),
+            locations = down_fc_loc) %>%
+  
+  
+  #_______PAPER_ARROWS_________
+  tab_style( # UP & ADJ P SIG!
+      style = list(cell_fill(color = "#FDD4DF"), cell_text(color = "#E91B8E")),
+    locations = list(cells_body(rows = sym == "\u2191 *", columns = c(sym)))) %>%
+
+  tab_style( # Up!
+        style = list(cell_fill(color = "#FEE6ED"), cell_text(color = "#d33682")),
+    locations = list(cells_body(rows = sym == "\u2191", columns = c(sym)))) %>%
+  
+  tab_style( # Down & ADJ P SIG!
+   style = list(cell_fill(color = "#CEE5FB"),cell_text(color = "#1280E0")),
+    locations = list(cells_body(rows = sym == "\u2193 *", columns = c(sym)))) %>%
+  
+  tab_style( # Down!
+    style = list(cell_fill(color = "#E5F1FD"), cell_text(color = "#2380c1")),
+    locations = list(cells_body(rows = sym == "\u2193", columns = c(sym)))) %>%
+  
+  
+  #___SPANNER_COLORS____________
+  tab_style(style = list(cell_fill(color = "#AFCC9F")),
+      locations = cells_column_spanners(spanners = contains("H_EE_vs_SH"))) %>%
+  # tab_style(style = list(cell_fill(color = "#D4E4CB"),
+  #                        cell_borders(sides = c("left","right"),
+  #                                     color = "#D3D3D3")),
+  #       locations = cells_column_spanners(
+  #         spanners = matches("HxA_EE_YNG_vs_SH_YNG|HxA_EE_OLD_vs_SH_OLD"))) %>%
+  
+  tab_style(style = cell_fill(color = "#BFBBD5"),
+      locations = cells_column_spanners(spanners = contains("A_YNG_vs_OLD"))) %>%
+  # tab_style(style = list(cell_fill(color = "#DDDCE9"),
+  #                        cell_borders(sides = "left", color = "#D3D3D3")),
+  #       locations = cells_column_spanners(
+  #         spanners = matches("HxA_EE_YNG_vs_EE_OLD|HxA_SH_YNG_vs_SH_OLD"))) %>%
+  
+  
+   tab_style(style = list(cell_fill(color = "#F9F7ED"), 
+                          cell_borders(sides = "right", color = "#D3D3D3")),
+      locations = cells_column_spanners(spanners = contains("Borgmeyer_2021"))) %>%
+  
+ #____NAs____Grey_out_NA_values________
+    tab_style( # Down & ADJ P SIG!
+    style = list(cell_text(color = "grey70", size = px(10))),
+    locations = list(
+      cells_body(rows = is.na(description),
+        columns = c(description, sym,
+           # H_EE_vs_SH.sym:HxA_SH_YNG_vs_SH_OLD.adjp,
+            H_EE_vs_SH.sym:H_EE_vs_SH.adjp, A_YNG_vs_OLD.sym:A_YNG_vs_OLD.adjp
+           ))
+    )
+  )
+  
+me_and_borgmeyer_gt  #print
+```
+
+### Perez & Wassouf - see above
+
+```{r}
+PKMzeta <- mapped_comp %>%
+  filter(gene %in% c("Prkcz","Prkci", "Gria2", "Gria1", "Dlg4","Pick1", "Arc",
+                     "Cebpb", "Creb1", "Igf2", "Rbm3")) 
+
+# pp_calcineurin <-  mapped_comp %>%
+# 
+#     filter(str_detect(gene, regex("PPP|CABIN|CABN|CHP", ignore_case = TRUE)))
+#   # pull(Gene_name) %>% #870
+#   # unique() # 870
+```
+
+```{r}
+cowplot::plot_grid(plotlist = Msig_HM_volcano_list[c(1,3,8)], ncol = 1,
+          labels = c("a", "b", "c"),
+          label_colour = "grey10", label_size = 11)
+
+
+```
+
+```{r}
+cowplot::plot_grid(reactome_volcano_list$REACTOME_DISEASES_OF_SIGNAL_TRANSDUCTION_BY_GROWTH_FACTOR_RECEPTORS_AND_SECOND_MESSENGERS,
+                   reactome_volcano_list$REACTOME_INTRACELLULAR_SIGNALING_BY_SECOND_MESSENGERS,
+                   reactome_volcano_list$REACTOME_MAPK_FAMILY_SIGNALING_CASCADES,
+                   reactome_volcano_list$REACTOME_PROLONGED_ERK_ACTIVATION_EVENTS,
+                   reactome_volcano_list$REACTOME_REGULATION_OF_RAS_BY_GAPS,
+                  
+                   ncol = 1, labels = c("a","b", "c", "d", "e"), label_colour = "grey10", label_size = 11)
+```
+
+```{r}
+cowplot::plot_grid( reactome_volcano_list$REACTOME_CREB1_PHOSPHORYLATION_THROUGH_THE_ACTIVATION_OF_ADENYLATE_CYCLASE,
+                   reactome_volcano_list$REACTOME_CREB1_PHOSPHORYLATION_THROUGH_THE_ACTIVATION_OF_ADENYLATE_CYCLASE,
+                   
+                  
+                   ncol = 1, labels = c("a"), label_colour = "grey10", label_size = 11)
+```
+
+```{r}
+cowplot::plot_grid(reactome_volcano_list$REACTOME_NEUROTRANSMITTER_RECEPTORS_AND_POSTSYNAPTIC_SIGNAL_TRANSMISSION,
+                   reactome_volcano_list$REACTOME_TRAFFICKING_OF_AMPA_RECEPTORS,
+                   reactome_volcano_list$REACTOME_UNBLOCKING_OF_NMDA_RECEPTORS_GLUTAMATE_BINDING_AND_ACTIVATION,
+                   reactome_volcano_list$REACTOME_ASSEMBLY_AND_CELL_SURFACE_PRESENTATION_OF_NMDA_RECEPTORS,
+                   reactome_volcano_list$REACTOME_CREB1_PHOSPHORYLATION_THROUGH_THE_ACTIVATION_OF_ADENYLATE_CYCLASE,
+                   
+                  
+                   ncol = 1, labels = c("a","b", "c", "d", "e"), label_colour = "grey10", label_size = 11)
+```
+
+#### Perez Proteins
+
+```{r}
+Perez_2024 <- merged %>%
+  filter(Author == "Perez" & Exp_type == "Protein") %>%
+  # filter(Author == "Perez" & Exp_type == "mRNA") %>%
+  select(Year:Uniprot_entry_name, sym) %>% 
+  # filter(Condition == "all") %>% #(all sig 898/2161)(Yng 444/2161)(old 554/2161)
+  filter(pvalue <= 0.05) #
+
+# pull protein list
+Perez_list <- merged %>%
+  filter(Author == "Perez" & Exp_type == "Protein") %>%
+    # filter(Author == "Perez" & Exp_type == "mRNA") %>%
+  filter(pvalue <= 0.05) %>%  #
+  pull(Gene_name) %>% #
+  unique() # 1074
+
+
+# pull mapped computation list |
+me_and_perez_p <- mapped_comp_sym %>%
+  filter(gene %in% Perez_list) %>%
+  right_join(Perez_2024, by = join_by("gene" == "Gene_name")) %>%
+  # mutate(observed = if_else(is.na(Protein), "Not Observed", "Observed")) %>%
+  mutate(perez_dir = if_else(In_EE == "up",
+  "Up \u2191 in EE - (mice hippocampal proteomics - all (yng & old))",
+  "Down \u2193 in EE - (mice hippocampal proteomics - all (yng & old))"
+ # "Up \u2191 in EE - (mice hippocampal proteomics)",
+ # "Down \u2193 in EE - (mice hippocampal proteomics)"
+    )) #%>%
+  # arrange(H_EE_vs_SH.adjp, A_YNG_vs_OLD.adjp) # EE 1st
+  #  # arrange( A_YNG_vs_OLD.adjp, H_EE_vs_SH.adjp) # Age 1st
+  # filter(H_EE_vs_SH.adjp < 0.7 | A_YNG_vs_OLD.adjp < 0.3) %>%
+    # filter(H_EE_vs_SH.adjp < 0.7) %>%
+  # arrange(H_EE_vs_SH.adjp)
+    # arrange(A_YNG_vs_OLD.adjp)
+
+colnames(me_and_perez_p)
+```
+
+```{r}
+me_and_perez_p_gt <- me_and_perez_p %>%
+
+  # filter(Condition != "all") %>%
+  # filter(Condition == "all") %>%
+  # filter(gene %in% gene_checklist) %>%
+  # filter(H_EE_vs_SH.adjp <= 0.35) %>%
+    # arrange(desc(Condition), H_EE_vs_SH.adjp ) %>%
+  arrange(H_EE_vs_SH.adjp) %>%
+  
+    # arrange(sym,H_EE_vs_SH.adjp) %>%
+      # arrange(sym,A_YNG_vs_OLD.adjp) %>%
+
+
+    select(c(gene, description, sym, 
+           H_EE_vs_SH.sym:H_EE_vs_SH.adjp, A_YNG_vs_OLD.sym:A_YNG_vs_OLD.adjp,
+           perez_dir
+           )) %>% 
+
+  # head(25) %>%
+
+ gt(
+    # groupname_col = "Condition", #
+    groupname_col = "perez_dir", #
+    rowname_col = "gene"
+  ) %>%
+
+  fmt_number(decimals = 2)  %>%
+  
+    tab_spanner_delim( delim = ".", # SPLIT 2 SPANNER HEADS
+                    split = "first", limit = 1) %>%
+  
+   cols_label(
+    description = "Protein Description",
+    gene = "",
+    sym = "EE", 
+    H_EE_vs_SH.sym = "EE",
+    A_YNG_vs_OLD.sym = "YNG",
+    ) %>%
+  
+
+#        tab_header(
+#     title = md("Comparison to **Alvarez-Castelao et al., 2017** across Housing & Age"),
+#     # subtitle = md("`2026_09_17` - `Top 40 overlap | 56 sig given & mapped | (Prot Hip Pigs)`")
+# subtitle = md("`2026_09_17` - `top 50 - sorted by EE | 214/225 mapped | (Prot Hip Camk2a-BOBCAT mice)`")
+#     ) %>%
+
+  tab_style( # STUB STYLE
+    style = list(cell_text(size = px(11.5),  style = "italic")),
+    locations = cells_stub()) %>%
+  
+    tab_style( # row/groups italics
+    style = cell_text(style = "italic"),
+    locations = cells_row_groups()) %>%
+
+  
+    tab_options(# GENERAL TABLE OPTIONS
+    table.border.top.width = px(2), # very top of table
+    table.border.bottom.width = px(2), # very bottom of table |not very visible
+    table.border.bottom.color = "#BDBDBD",
+    column_labels.border.top.width = px(2), # top of column labs |not very vis
+    column_labels.border.top.color = "#BDBDBD", 
+    column_labels.border.bottom.width = px(2), # top of column labs |not very vis
+    column_labels.border.bottom.color = "#BDBDBD", 
+    heading.border.bottom.width = px(2), # more visible than above
+    heading.border.bottom.color = "#BDBDBD", # more visible than above
+    table.font.size = "11.5px",
+     stub.font.size = "12px",
+    #row_group.font.weight = "bold",
+  ) %>%
+  
+  opt_vertical_padding(scale = 0.2) %>% # vert padding
+  
+  cols_align(
+    align = "center",
+    columns = !c(1:2)) %>%
+  
+  tab_style( # Spanner styling 
+    style = cell_text(size = "90%"),
+    locations = cells_column_spanners()) %>%
+
+    tab_spanner(label = "Perez_2024",
+              columns = c(sym))  %>%
+  
+  
+  tab_style( # Cell column styling! 
+    style = cell_text(size = "99%", style = "italic"),
+    locations = cells_column_labels()) %>%
+  
+    tab_style( # Prevent breaking of value columns!
+    style = cell_text(whitespace = "nowrap"),
+    locations = cells_body(columns = !1:2)) %>%
+  
+  
+  tab_style( # gene name column styling
+    style = cell_text(size = px(12.5), style = "italic"),
+    locations = cells_body(columns = gene)) %>%
+
+  # tab_style( #condition
+  #   style = cell_text(size = px(11), style = "italic"),
+  #   locations = cells_body(columns = Condition)) %>%
+  
+  #  tab_style( # region, method, & exp font smaller
+  #   style = cell_text(size = px(10)), 
+  #   locations = cells_body(columns = c(Region, Exp_type, Method))
+  # ) %>%
+  # 
+  
+  
+  #______UP_____________
+  tab_style( # UP & ADJ P SIG!
+    style = list(cell_fill(color = "#fccad8"), cell_text(color = "#FF0099")),
+    locations = up_sig_05_loc) %>%
+  
+  tab_style( 
+    style = list(cell_fill(color = "#fddde6"), cell_text(color = "#d33682")),
+    locations = up_sig_1_loc ) %>%
+  
+  tab_style( 
+    style = list(cell_fill(color = "#FEEEF3"), cell_text(color = "#d33682")),
+    locations = up_5_loc) %>%
+  
+  tab_style(style = list(cell_text(color = "#d33682")),
+            locations = up_fc_loc) %>%
+  
+  #______DOWN_____________
+  tab_style(
+    style = list(cell_fill(color = "#C0DDF9"), cell_text(color = "#0080FF")),
+    locations = down_sig_05_loc) %>%
+  
+  tab_style(
+    style = list(cell_fill(color = "#DBECFC"),cell_text(color = "#2380c1")),
+    locations = down_sig_1_loc) %>%
+  
+  tab_style( 
+    style = list(cell_fill(color = "#EFF6FD"), cell_text(color = "#2380c1")),
+    locations = down_5_loc) %>%
+  
+    tab_style(style = list(cell_text(color = "#2380c1")),
+            locations = down_fc_loc) %>%
+  
+  
+  #_______PAPER_ARROWS_________
+  tab_style( # UP & ADJ P SIG!
+      style = list(cell_fill(color = "#FDD4DF"), cell_text(color = "#E91B8E")),
+    locations = list(cells_body(rows = sym == "\u2191 *", columns = c(sym)))) %>%
+
+  tab_style( # Up!
+        style = list(cell_fill(color = "#FEE6ED"), cell_text(color = "#d33682")),
+    locations = list(cells_body(rows = sym == "\u2191", columns = c(sym)))) %>%
+  
+  tab_style( # Down & ADJ P SIG!
+   style = list(cell_fill(color = "#CEE5FB"),cell_text(color = "#1280E0")),
+    locations = list(cells_body(rows = sym == "\u2193 *", columns = c(sym)))) %>%
+  
+  tab_style( # Down!
+    style = list(cell_fill(color = "#E5F1FD"), cell_text(color = "#2380c1")),
+    locations = list(cells_body(rows = sym == "\u2193", columns = c(sym)))) %>%
+  
+  
+  
+  #___SPANNER_COLORS____________
+  tab_style(style = list(cell_fill(color = "#AFCC9F")),
+      locations = cells_column_spanners(spanners = contains("H_EE_vs_SH"))) %>%
+  # tab_style(style = list(cell_fill(color = "#D4E4CB"),
+  #                        cell_borders(sides = c("left","right"),
+  #                                     color = "#D3D3D3")),
+  #       locations = cells_column_spanners(
+  #         spanners = matches("HxA_EE_YNG_vs_SH_YNG|HxA_EE_OLD_vs_SH_OLD"))) %>%
+  
+  tab_style(style = cell_fill(color = "#BFBBD5"),
+      locations = cells_column_spanners(spanners = contains("A_YNG_vs_OLD"))) %>%
+  # tab_style(style = list(cell_fill(color = "#DDDCE9"),
+  #                        cell_borders(sides = "left", color = "#D3D3D3")),
+  #       locations = cells_column_spanners(
+  #         spanners = matches("HxA_EE_YNG_vs_EE_OLD|HxA_SH_YNG_vs_SH_OLD"))) %>%
+
+  
+  
+   tab_style(style = list(cell_fill(color = "#F9F7ED"), 
+                          cell_borders(sides = "right", color = "#D3D3D3")),
+      locations = cells_column_spanners(spanners = contains("Perez_2024"))) %>%
+  
+ #____NAs____Grey_out_NA_values________
+    tab_style( # Down & ADJ P SIG!
+    style = list(cell_text(color = "grey70", size = px(10))),
+    locations = list(
+      cells_body(rows = is.na(description),
+        columns = c(description, sym,
+           # H_EE_vs_SH.sym:HxA_SH_YNG_vs_SH_OLD.adjp,
+            H_EE_vs_SH.sym:H_EE_vs_SH.adjp, A_YNG_vs_OLD.sym:A_YNG_vs_OLD.adjp
+           ))
+    )
+  )
+  
+
+me_and_perez_p_gt  #print
+```
+
+#### Tw
+
+```{r}
+# proteins - done for all,yng, old
+temp_perez_p_list <- perez_p %>%
+  filter(Condition == "old") %>%
+  mutate(ranking = sign(Fold_change)*(-log10(pvalue))) %>%
+  group_by(Gene_name) %>%
+  summarise(ranking = mean(ranking, na.rm = TRUE)) %>%
+  arrange(-ranking) 
+
+
+# just swapped out young & old & all - 
+# write_excel_csv(temp_perez_p_list, "output/general/2026_09_22_temp_perez_p_old_ranked_genelist_for_test.csv")
+```
+
+```{r}
+# mRNA - done for all for now - lots of NAs 
+temp_perez_t_list <- perez_t %>%
+  filter(Condition == "all") %>%
+  mutate(ranking = sign(Fold_change)*(-log10(pvalue))) %>%
+  group_by(Gene_name) %>%
+  summarise(ranking = mean(ranking, na.rm = TRUE)) %>%
+  arrange(-ranking) 
+
+
+# write_excel_csv(temp_perez_t_list, "output/general/2026_09_22_temp_perez_t_mRNA_all_ranked_genelist_for_test.csv")
+```
+
+### Alvarez-Castelao et al., 2017 (Schuman Lab)
+
+```{r}
+Alvarez_2017 <- merged %>%
+  filter(Author == "Alvarez-Castelao") %>%
+  select(Year:Uniprot_entry_name, sym) 
+
+# pull protein list
+Alvarez_list <- merged %>%
+  filter(Author == "Alvarez-Castelao") %>%
+  pull(Gene_name) %>% #225
+  unique() # 225
+
+# seems to match mcnair - ATP synthase (M) in somatic table + Atp5f1d
+Alvarez_list <- c(Alvarez_list, "Atp5f1d", "Idh3B") # +1 - 227 - not sure why miss
+
+# pull mapped computation list | note recode_values causes NAs
+me_and_alvarez <- mapped_comp_sym %>%
+  mutate(gene = replace_values(gene, "Idh3B" ~ "Idh3b")) %>% # replace to match!
+  filter(gene %in% Alvarez_list) %>%
+  full_join(Alvarez_2017, by = join_by("gene" == "Gene_name")) %>%
+  mutate(observed = if_else(is.na(Protein), "Not Observed", "Observed")) %>%
+  mutate(alvarez_dir = if_else(In_EE == "up",
+  "Up \u2191 in EE - (mice hippocampal - CaMK2a-Cre::R26MetRS BONCAT proteomics)",
+  "Down \u2193 in EE - (mice hippocampal - CaMK2a-Cre::R26MetRS BONCAT proteomics)"
+    ))
+
+colnames(me_and_alvarez)
+```
+
+```{r}
+me_and_alvarez_gt <- me_and_alvarez %>%
+  
+    # filter(gene %in% gene_checklist) %>% #loading controls 
+  
+    # filter(H_EE_vs_SH.adjp <= 0.5 | A_YNG_vs_OLD.adjp <= 0.2) %>%
+  arrange(H_EE_vs_SH.adjp) %>% # EE 1st
+   # arrange(A_YNG_vs_OLD.adjp) %>% # Age 1st
+
+    select(c(gene, description, sym, 
+           H_EE_vs_SH.sym:H_EE_vs_SH.adjp, A_YNG_vs_OLD.sym:A_YNG_vs_OLD.adjp,
+           alvarez_dir)) %>% # 2
+
+  head(50) %>%
+
+ gt(
+    groupname_col = "alvarez_dir", # 
+    rowname_col = "gene"
+  ) %>%
+
+  fmt_number(decimals = 2)  %>%
+  
+    tab_spanner_delim( delim = ".", # SPLIT 2 SPANNER HEADS
+                    split = "first", limit = 1) %>%
+  
+   cols_label(
+    description = "Protein Description",
+    gene = "",
+    sym = "EE (Camk2a)", 
+    H_EE_vs_SH.sym = "EE",
+    A_YNG_vs_OLD.sym = "YNG",
+    ) %>%
+  
+
+#        tab_header(
+#     title = md("Comparison to **Alvarez-Castelao et al., 2017** across Housing & Age"),
+#     # subtitle = md("`2026_09_17` - `Top 40 overlap | 56 sig given & mapped | (Prot Hip Pigs)`")
+# subtitle = md("`2026_09_17` - `top 50 - sorted by EE | 214/225 mapped | (Prot Hip Camk2a-BOBCAT mice)`")
+#     ) %>%
+
+  tab_style( # STUB STYLE
+    style = list(cell_text(size = px(11.5),  style = "italic")),
+    locations = cells_stub()) %>%
+
+  
+    tab_options(# GENERAL TABLE OPTIONS
+    table.border.top.width = px(2), # very top of table
+    table.border.bottom.width = px(2), # very bottom of table |not very visible
+    table.border.bottom.color = "#BDBDBD",
+    column_labels.border.top.width = px(2), # top of column labs |not very vis
+    column_labels.border.top.color = "#BDBDBD", 
+    column_labels.border.bottom.width = px(2), # top of column labs |not very vis
+    column_labels.border.bottom.color = "#BDBDBD", 
+    heading.border.bottom.width = px(2), # more visible than above
+    heading.border.bottom.color = "#BDBDBD", # more visible than above
+    table.font.size = "11.5px",
+     stub.font.size = "12px",
+    #row_group.font.weight = "bold",
+  ) %>%
+  
+  opt_vertical_padding(scale = 0.2) %>% # vert padding
+  
+  cols_align(
+    align = "center",
+    columns = !c(1:2)) %>%
+  
+  tab_style( # Spanner styling 
+    style = cell_text(size = "90%"),
+    locations = cells_column_spanners()) %>%
+
+    tab_spanner(label = "Alvarez-Castelao",
+              columns = c(sym))  %>%
+  
+  
+  tab_style( # Cell column styling! 
+    style = cell_text(size = "99%", style = "italic"),
+    locations = cells_column_labels()) %>%
+  
+  tab_style(
+    style = cell_text(style = "italic"),
+    locations = cells_row_groups()) %>%
+  
+    tab_style( # Prevent breaking of value columns!
+    style = cell_text(whitespace = "nowrap"),
+    locations = cells_body(columns = !1:2)) %>%
+  
+  
+  tab_style( # gene name column styling
+    style = cell_text(size = px(12.5), style = "italic"),
+    locations = cells_body(columns = gene)) %>%
+  
+  #  tab_style( # region, method, & exp font smaller
+  #   style = cell_text(size = px(10)), 
+  #   locations = cells_body(columns = c(Region, Exp_type, Method))
+  # ) %>%
+  # 
+  
+  
+  #______UP_____________
+  tab_style( # UP & ADJ P SIG!
+    style = list(cell_fill(color = "#fccad8"), cell_text(color = "#FF0099")),
+    locations = up_sig_05_loc) %>%
+  
+  tab_style( 
+    style = list(cell_fill(color = "#fddde6"), cell_text(color = "#d33682")),
+    locations = up_sig_1_loc ) %>%
+  
+  tab_style( 
+    style = list(cell_fill(color = "#FEEEF3"), cell_text(color = "#d33682")),
+    locations = up_5_loc) %>%
+  
+  tab_style(style = list(cell_text(color = "#d33682")),
+            locations = up_fc_loc) %>%
+  
+  #______DOWN_____________
+  tab_style(
+    style = list(cell_fill(color = "#C0DDF9"), cell_text(color = "#0080FF")),
+    locations = down_sig_05_loc) %>%
+  
+  tab_style(
+    style = list(cell_fill(color = "#DBECFC"),cell_text(color = "#2380c1")),
+    locations = down_sig_1_loc) %>%
+  
+  tab_style( 
+    style = list(cell_fill(color = "#EFF6FD"), cell_text(color = "#2380c1")),
+    locations = down_5_loc) %>%
+  
+    tab_style(style = list(cell_text(color = "#2380c1")),
+            locations = down_fc_loc) %>%
+  
+  
+  #_______PAPER_ARROWS_________
+  tab_style( # UP & ADJ P SIG!
+      style = list(cell_fill(color = "#FDD4DF"), cell_text(color = "#E91B8E")),
+    locations = list(cells_body(rows = sym == "\u2191 *", columns = c(sym)))) %>%
+
+  tab_style( # Up!
+        style = list(cell_fill(color = "#FEE6ED"), cell_text(color = "#d33682")),
+    locations = list(cells_body(rows = sym == "\u2191", columns = c(sym)))) %>%
+  
+  tab_style( # Down & ADJ P SIG!
+   style = list(cell_fill(color = "#CEE5FB"),cell_text(color = "#1280E0")),
+    locations = list(cells_body(rows = sym == "\u2193 *", columns = c(sym)))) %>%
+  
+  tab_style( # Down!
+    style = list(cell_fill(color = "#E5F1FD"), cell_text(color = "#2380c1")),
+    locations = list(cells_body(rows = sym == "\u2193", columns = c(sym)))) %>%
+  
+  
+  #___SPANNER_COLORS____________
+  tab_style(style = list(cell_fill(color = "#AFCC9F")),
+      locations = cells_column_spanners(spanners = contains("H_EE_vs_SH"))) %>%
+  # tab_style(style = list(cell_fill(color = "#D4E4CB"),
+  #                        cell_borders(sides = c("left","right"),
+  #                                     color = "#D3D3D3")),
+  #       locations = cells_column_spanners(
+  #         spanners = matches("HxA_EE_YNG_vs_SH_YNG|HxA_EE_OLD_vs_SH_OLD"))) %>%
+  
+  tab_style(style = cell_fill(color = "#BFBBD5"),
+      locations = cells_column_spanners(spanners = contains("A_YNG_vs_OLD"))) %>%
+  # tab_style(style = list(cell_fill(color = "#DDDCE9"),
+  #                        cell_borders(sides = "left", color = "#D3D3D3")),
+  #       locations = cells_column_spanners(
+  #         spanners = matches("HxA_EE_YNG_vs_EE_OLD|HxA_SH_YNG_vs_SH_OLD"))) %>%
+
+  
+  
+   tab_style(style = list(cell_fill(color = "#F9F7ED"), 
+                          cell_borders(sides = "right", color = "#D3D3D3")),
+      locations = cells_column_spanners(spanners = contains("Alvarez-Castelao"))) %>%
+  
+ #____NAs____Grey_out_NA_values________
+    tab_style( # Down & ADJ P SIG!
+    style = list(cell_text(color = "grey70", size = px(10))),
+    locations = list(
+      cells_body(rows = is.na(description),
+        columns = c(description, sym,
+           # H_EE_vs_SH.sym:HxA_SH_YNG_vs_SH_OLD.adjp,
+            H_EE_vs_SH.sym:H_EE_vs_SH.adjp, A_YNG_vs_OLD.sym:A_YNG_vs_OLD.adjp
+           ))
+    )
+  )
+  
+
+me_and_alvarez_gt  #print
+```
+
+#### AC + McNair (9 overlapped proteins)
+
+```{r}
+# see from supp table 8 of Alvarez-Castelao, sheet = McNair 2007 (2006)
+# can't find Atp5d in Alvarez-Castelao data??? 
+
+me_and_alvarez_mcnair  <- me_and_alvarez %>%
+  
+      select(c(gene, description, sym, 
+           H_EE_vs_SH.sym:H_EE_vs_SH.adjp, A_YNG_vs_OLD.sym:A_YNG_vs_OLD.adjp)) %>% # 2
+  mutate(McNair = case_when(
+    str_detect(gene, "Ywhae|Dctn2|Dlgap2") ~ "McNair 2007 - Up \u2191 in EE - (rats hippocampal somatic fraction - 2DIGE-PMF-proteomics)",
+    str_detect(gene, "Tubb3|Idh3g|Idh3b|Vdac1|Idh2|Atp5f1d|Atp5d") ~ "McNair 2007 - Down \u2193 in EE - (rats hippocampal somatic fraction - 2DIGE-PMF-proteomics)")) %>%
+  drop_na(McNair) %>%
+  arrange(H_EE_vs_SH.adjp)
+```
+
+```{r}
+me_and_alvarez_mcnair_gt <- me_and_alvarez_mcnair %>%
+  
+ gt(
+    groupname_col = "McNair", # 
+    rowname_col = "gene"
+  ) %>%
+
+  fmt_number(decimals = 2)  %>%
+  
+    tab_spanner_delim( delim = ".", # SPLIT 2 SPANNER HEADS
+                    split = "first", limit = 1) %>%
+  
+   cols_label(
+    description = "Protein Description",
+    gene = "",
+    sym = "EE (mice hip Camk2a prot)", 
+    H_EE_vs_SH.sym = "EE",
+    A_YNG_vs_OLD.sym = "YNG",
+    ) %>%
+  
+
+  tab_style( # STUB STYLE
+    style = list(cell_text(size = px(11.5),  style = "italic")),
+    locations = cells_stub()) %>%
+  
+    tab_style(
+    style = cell_text(style = "italic"),
+    locations = cells_row_groups()) %>%
+
+  
+    tab_options(# GENERAL TABLE OPTIONS
+    table.border.top.width = px(2), # very top of table
+    table.border.bottom.width = px(2), # very bottom of table |not very visible
+    table.border.bottom.color = "#BDBDBD",
+    column_labels.border.top.width = px(2), # top of column labs |not very vis
+    column_labels.border.top.color = "#BDBDBD", 
+    column_labels.border.bottom.width = px(2), # top of column labs |not very vis
+    column_labels.border.bottom.color = "#BDBDBD", 
+    heading.border.bottom.width = px(2), # more visible than above
+    heading.border.bottom.color = "#BDBDBD", # more visible than above
+    table.font.size = "11.5px",
+     stub.font.size = "12px",
+    #row_group.font.weight = "bold",
+  ) %>%
+  
+  opt_vertical_padding(scale = 0.27) %>% # vert padding
+  
+  cols_align(
+    align = "center",
+    columns = !c(1:2)) %>%
+  
+  tab_style( # Spanner styling 
+    style = cell_text(size = "90%"),
+    locations = cells_column_spanners()) %>%
+
+    tab_spanner(label = "Alvarez-Castelao 2017",
+              columns = c(sym))  %>%
+  
+  
+  tab_style( # Cell column styling! 
+    style = cell_text(size = "99%", style = "italic"),
+    locations = cells_column_labels()) %>%
+  
+    tab_style( # Prevent breaking of value columns!
+    style = cell_text(whitespace = "nowrap"),
+    locations = cells_body(columns = !1:2)) %>%
+  
+  
+  tab_style( # gene name column styling
+    style = cell_text(size = px(12.5), style = "italic"),
+    locations = cells_body(columns = gene)) %>%
+  
+  
+  #______UP_____________
+  tab_style( # UP & ADJ P SIG!
+    style = list(cell_fill(color = "#fccad8"), cell_text(color = "#FF0099")),
+    locations = up_sig_05_loc) %>%
+  
+  tab_style( 
+    style = list(cell_fill(color = "#fddde6"), cell_text(color = "#d33682")),
+    locations = up_sig_1_loc ) %>%
+  
+  tab_style( 
+    style = list(cell_fill(color = "#FEEEF3"), cell_text(color = "#d33682")),
+    locations = up_5_loc) %>%
+  
+  tab_style(style = list(cell_text(color = "#d33682")),
+            locations = up_fc_loc) %>%
+  
+  #______DOWN_____________
+  tab_style(
+    style = list(cell_fill(color = "#C0DDF9"), cell_text(color = "#0080FF")),
+    locations = down_sig_05_loc) %>%
+  
+  tab_style(
+    style = list(cell_fill(color = "#DBECFC"),cell_text(color = "#2380c1")),
+    locations = down_sig_1_loc) %>%
+  
+  tab_style( 
+    style = list(cell_fill(color = "#EFF6FD"), cell_text(color = "#2380c1")),
+    locations = down_5_loc) %>%
+  
+    tab_style(style = list(cell_text(color = "#2380c1")),
+            locations = down_fc_loc) %>%
+  
+  
+  #_______PAPER_ARROWS_________
+  tab_style( # UP & ADJ P SIG!
+    style = list(cell_fill(color = "#fddde6"), cell_text(color = "#d33682")),
+    locations = list(cells_body(rows = sym == "\u2191 *", columns = c(sym)))) %>%
+  
+  tab_style( # Up!
+        style = list(cell_fill(color = "#FEEEF3"), cell_text(color = "#d33682")),
+    locations = list(cells_body(rows = sym == "\u2191", columns = c(sym)))) %>%
+  
+  tab_style( # Down & ADJ P SIG!
+    style = list(cell_fill(color = "#DBECFC"),cell_text(color = "#2380c1")),
+    locations = list(cells_body(rows = sym == "\u2193 *", columns = c(sym)))) %>%
+  
+  tab_style( # Down!
+    style = list(cell_fill(color = "#EFF6FD"), cell_text(color = "#2380c1")),
+    locations = list(cells_body(rows = sym == "\u2193", columns = c(sym)))) %>%
+  
+  
+  #___SPANNER_COLORS____________
+  tab_style(style = list(cell_fill(color = "#AFCC9F")),
+      locations = cells_column_spanners(spanners = contains("H_EE_vs_SH"))) %>%
+  
+  tab_style(style = cell_fill(color = "#BFBBD5"),
+      locations = cells_column_spanners(spanners = contains("A_YNG_vs_OLD"))) %>%
+
+  
+  
+   tab_style(style = list(cell_fill(color = "#F9F7ED"), 
+                          cell_borders(sides = "right", color = "#D3D3D3")),
+      locations = cells_column_spanners(spanners = contains("Alvarez-Castelao 2017"))) %>%
+  
+ #____NAs____Grey_out_NA_values________
+    tab_style( # Down & ADJ P SIG!
+    style = list(cell_text(color = "grey70", size = px(10))),
+    locations = list(
+      cells_body(rows = is.na(description),
+        columns = c(description, sym,
+            H_EE_vs_SH.sym:H_EE_vs_SH.adjp, A_YNG_vs_OLD.sym:A_YNG_vs_OLD.adjp
+           )))) %>%
+  
+  tab_style( # grey out mod column
+    style = list(cell_text(color = "grey70", size = px(10))),
+    locations = list(cells_body(rows = is.na(sym),columns = c(sym)))) 
+
+me_and_alvarez_mcnair_gt
+```
+
+------------------------------------------------------------------------
+
+## 4 - Energy Metabolism
+
+### Lichti et al., 2014
+
+```{r}
+Lichti_2014 <- merged %>%
+  filter(Author == "Lichti") %>%
+  select(Year:Uniprot_entry_name, sym) %>% #1497 
+  filter(pvalue <= 0.05) #145|322
+
+# pull protein list
+Lichti_list <- merged %>%
+  filter(Author == "Lichti") %>%
+  filter(pvalue <= 0.05) %>%  #145
+  pull(Gene_name) %>% #145
+  unique() # 141
+
+
+# pull mapped computation list |
+me_and_lichti <- mapped_comp_sym %>%
+  filter(gene %in% Lichti_list) %>%
+  right_join(Lichti_2014, by = join_by("gene" == "Gene_name")) %>%
+  mutate(observed = if_else(is.na(Protein), "Not Observed", "Observed")) %>%
+  # arrange(H_EE_vs_SH.adjp, A_YNG_vs_OLD.adjp) # EE 1st
+  #  # arrange( A_YNG_vs_OLD.adjp, H_EE_vs_SH.adjp) # Age 1st
+  # filter(H_EE_vs_SH.adjp < 0.74 | A_YNG_vs_OLD.adjp < 0.1) %>%
+    # arrange(H_EE_vs_SH.adjp)
+    arrange(A_YNG_vs_OLD.adjp)
+
+colnames(me_and_lichti)
+```
+
+```{r}
+me_and_lichti_gt <- me_and_lichti %>%
+    # filter(gene %in% gene_checklist) %>%
+
+    head(55) %>%
+    arrange(In_EE) %>%
+  
+    select(c(gene, description, sym, 
+           H_EE_vs_SH.sym:H_EE_vs_SH.adjp, A_YNG_vs_OLD.sym:A_YNG_vs_OLD.adjp,
+           Condition)) %>% # 2
+
+ gt(
+    groupname_col = "Condition", # 
+    rowname_col = "gene"
+  ) %>%
+
+  fmt_number(decimals = 2)  %>%
+  
+    tab_spanner_delim( delim = ".", # SPLIT 2 SPANNER HEADS
+                    split = "first", limit = 1) %>%
+  
+   cols_label(
+    description = "Protein Description",
+    gene = "",
+    sym = "EE", 
+    H_EE_vs_SH.sym = "EE",
+    A_YNG_vs_OLD.sym = "YNG",
+    ) %>%
+  
+
+#        tab_header(
+#     title = md("Comparison to **Alvarez-Castelao et al., 2017** across Housing & Age"),
+#     # subtitle = md("`2026_09_17` - `Top 40 overlap | 56 sig given & mapped | (Prot Hip Pigs)`")
+# subtitle = md("`2026_09_17` - `top 50 - sorted by EE | 214/225 mapped | (Prot Hip Camk2a-BOBCAT mice)`")
+#     ) %>%
+
+  tab_style( # STUB STYLE
+    style = list(cell_text(size = px(11.5),  style = "italic")),
+    locations = cells_stub()) %>%
+  
+      tab_style( # row/groups italics
+    style = cell_text(style = "italic"),
+    locations = cells_row_groups()) %>%
+
+  
+    tab_options(# GENERAL TABLE OPTIONS
+    table.border.top.width = px(2), # very top of table
+    table.border.bottom.width = px(2), # very bottom of table |not very visible
+    table.border.bottom.color = "#BDBDBD",
+    column_labels.border.top.width = px(2), # top of column labs |not very vis
+    column_labels.border.top.color = "#BDBDBD", 
+    column_labels.border.bottom.width = px(2), # top of column labs |not very vis
+    column_labels.border.bottom.color = "#BDBDBD", 
+    heading.border.bottom.width = px(2), # more visible than above
+    heading.border.bottom.color = "#BDBDBD", # more visible than above
+    table.font.size = "11.5px",
+     stub.font.size = "12px",
+    #row_group.font.weight = "bold",
+  ) %>%
+  
+  opt_vertical_padding(scale = 0.2) %>% # vert padding
+  
+  cols_align(
+    align = "center",
+    columns = !c(1:2)) %>%
+  
+  tab_style( # Spanner styling 
+    style = cell_text(size = "90%"),
+    locations = cells_column_spanners()) %>%
+
+    tab_spanner(label = "Lichti_2014",
+              columns = c(sym))  %>%
+  
+  
+  tab_style( # Cell column styling! 
+    style = cell_text(size = "99%", style = "italic"),
+    locations = cells_column_labels()) %>%
+  
+    tab_style( # Prevent breaking of value columns!
+    style = cell_text(whitespace = "nowrap"),
+    locations = cells_body(columns = !1:2)) %>%
+  
+  
+  tab_style( # gene name column styling
+    style = cell_text(size = px(12.5), style = "italic"),
+    locations = cells_body(columns = gene)) %>%
+  
+  #  tab_style( # region, method, & exp font smaller
+  #   style = cell_text(size = px(10)), 
+  #   locations = cells_body(columns = c(Region, Exp_type, Method))
+  # ) %>%
+  # 
+  
+  
+  #______UP_____________
+  tab_style( # UP & ADJ P SIG!
+    style = list(cell_fill(color = "#fccad8"), cell_text(color = "#FF0099")),
+    locations = up_sig_05_loc) %>%
+  
+  tab_style( 
+    style = list(cell_fill(color = "#fddde6"), cell_text(color = "#d33682")),
+    locations = up_sig_1_loc ) %>%
+  
+  tab_style( 
+    style = list(cell_fill(color = "#FEEEF3"), cell_text(color = "#d33682")),
+    locations = up_5_loc) %>%
+  
+  tab_style(style = list(cell_text(color = "#d33682")),
+            locations = up_fc_loc) %>%
+  
+  #______DOWN_____________
+  tab_style(
+    style = list(cell_fill(color = "#C0DDF9"), cell_text(color = "#0080FF")),
+    locations = down_sig_05_loc) %>%
+  
+  tab_style(
+    style = list(cell_fill(color = "#DBECFC"),cell_text(color = "#2380c1")),
+    locations = down_sig_1_loc) %>%
+  
+  tab_style( 
+    style = list(cell_fill(color = "#EFF6FD"), cell_text(color = "#2380c1")),
+    locations = down_5_loc) %>%
+  
+    tab_style(style = list(cell_text(color = "#2380c1")),
+            locations = down_fc_loc) %>%
+  
+  
+  #_______PAPER_ARROWS_________
+  tab_style( # UP & ADJ P SIG!
+    style = list(cell_fill(color = "#fddde6"), cell_text(color = "#d33682")),
+    locations = list(cells_body(rows = sym == "\u2191 *", columns = c(sym)))) %>%
+  
+  tab_style( # Up!
+        style = list(cell_fill(color = "#FEEEF3"), cell_text(color = "#d33682")),
+    locations = list(cells_body(rows = sym == "\u2191", columns = c(sym)))) %>%
+  
+  tab_style( # Down & ADJ P SIG!
+    style = list(cell_fill(color = "#DBECFC"),cell_text(color = "#2380c1")),
+    locations = list(cells_body(rows = sym == "\u2193 *", columns = c(sym)))) %>%
+  
+  tab_style( # Down!
+    style = list(cell_fill(color = "#EFF6FD"), cell_text(color = "#2380c1")),
+    locations = list(cells_body(rows = sym == "\u2193", columns = c(sym)))) %>%
+  
+  
+  #___SPANNER_COLORS____________
+  tab_style(style = list(cell_fill(color = "#AFCC9F")),
+      locations = cells_column_spanners(spanners = contains("H_EE_vs_SH"))) %>%
+  # tab_style(style = list(cell_fill(color = "#D4E4CB"),
+  #                        cell_borders(sides = c("left","right"),
+  #                                     color = "#D3D3D3")),
+  #       locations = cells_column_spanners(
+  #         spanners = matches("HxA_EE_YNG_vs_SH_YNG|HxA_EE_OLD_vs_SH_OLD"))) %>%
+  
+  tab_style(style = cell_fill(color = "#BFBBD5"),
+      locations = cells_column_spanners(spanners = contains("A_YNG_vs_OLD"))) %>%
+  # tab_style(style = list(cell_fill(color = "#DDDCE9"),
+  #                        cell_borders(sides = "left", color = "#D3D3D3")),
+  #       locations = cells_column_spanners(
+  #         spanners = matches("HxA_EE_YNG_vs_EE_OLD|HxA_SH_YNG_vs_SH_OLD"))) %>%
+
+  
+  
+   tab_style(style = list(cell_fill(color = "#F9F7ED"), 
+                          cell_borders(sides = "right", color = "#D3D3D3")),
+      locations = cells_column_spanners(spanners = contains("Lichti_2014"))) %>%
+  
+ #____NAs____Grey_out_NA_values________
+    tab_style( # Down & ADJ P SIG!
+    style = list(cell_text(color = "grey70", size = px(10))),
+    locations = list(
+      cells_body(rows = is.na(description),
+        columns = c(description, sym,
+           # H_EE_vs_SH.sym:HxA_SH_YNG_vs_SH_OLD.adjp,
+            H_EE_vs_SH.sym:H_EE_vs_SH.adjp, A_YNG_vs_OLD.sym:A_YNG_vs_OLD.adjp
+           ))
+    )
+  )
+  
+
+me_and_lichti_gt  #print
+```
+
+------------------------------------------------------------------------
+
+# Full Lit Comp 250 Tables
+
+<https://dplyr.tidyverse.org/reference/recode-and-replace-values.html>
+
+Note EE has 2 or more but not 3 of more, while still has 3 or more genes - meaning a lot of the age related changes overlap with EE changes in.
+
+Also, there is a very slight rounding difference with Lichti in the Age table where Bdh1 & Pacsin1 don't have a significance arrow but they are just at the cups of exactly p=0.05, but yes they are significant.
+
+```{r}
+# prepare a trimmed version so it all fits into the width of 1 page! 
+merged_trimmed <- merged %>%
+  
+  mutate(Year = as.character(Year)) %>%
+  
+  mutate(Condition = Condition |>  replace_values( # SHORTEN CONDITION COLUMN
+    "Fraction - Dendritic" ~ "Fr - dendritic", # McNair
+    "Fraction - Somatic" ~ "Fr - somatic",
+    
+    "Cytosolic_Fraction" ~ "Fr - cytosolic", # Fan 2013?
+    "Membrane_Fraction" ~ "Fr - membrane",
+    
+    "Fraction - cytosolic"  ~ "Fr - cytosolic", # Lichti 2014
+    "Fraction - membrane" ~ "Fr - membrane",
+    "Fraction - nuclear" ~ "Fr - nuclear",
+    
+    "Fraction - Synaptic Junction" ~ "Fr - synp junc", # Borgmeyer 2021
+    
+    "CaMK2a-Cre::R26MetRS" ~ "CaMK2a-TG", # Alvarez-Castelao 2017
+  )) %>%
+  
+  mutate(Region = Region |> replace_values( # SHORTEN THE BRAIN REGION COLUMN
+    "Hippocampus" ~ "Hipp", # 
+    "Hippocampus - CA1" ~ "Hipp - CA1",
+    "Nucleus_Accumbens" ~ "NAc",
+    "Medial_Prefrontal_Cortex" ~ "mPFC"
+  ))
+  
+  
+unique(merged$Condition)
+unique(merged_trimmed$Condition)
+
+unique(merged$Region)
+unique(merged_trimmed$Region)
+```
+
+## EE top 250
+
+```{r}
+mapped_comp_top250_EE <- mapped_comp %>%
+  # filter(Label %in% c("H_EE_vs_SH", "A_YNG_vs_OLD")) %>%
+  filter(Label == "H_EE_vs_SH") %>%
+  slice_min(adj.pvalue, n=250, with_ties = FALSE) %>%
+  mutate(row_id = as.character(row_number()))
+  
+mapped_comp_top250_EE_genes <- mapped_comp_top250_EE %>%
+  pull(gene) %>%
+  unique() # 
+```
+
+```{r}
+merged_top250_EE <- merged_trimmed %>%
+  filter(Gene_name %in% mapped_comp_top250_EE_genes) %>%
+  filter(Author == "Borgmeyer" | # keep all borg + those sig & pvalues
+         # Author == "Wassouf" & pvalue <=0.15 | # same as pvalue <=0.05
+           when_any(Significant == "yes", pvalue <=0.05)) %>%
+  filter(!(Author == "Perez" & Condition != c("all"))) %>%
+  left_join(select(mapped_comp_sym, Protein:gene,
+                   H_EE_vs_SH.sym:H_EE_vs_SH.adjp,
+                   A_YNG_vs_OLD.sym:A_YNG_vs_OLD.adjp),
+            by = join_by("Gene_name" == "gene"))  %>%
+  left_join(select(mapped_comp_top250_EE, gene, row_id),
+            by = join_by("Gene_name" == "gene"))
+  
+# rename col
+names(merged_top250_EE)[names(merged_top250_EE) == "Gene_name"] <- "gene"
+
+unique(merged_top250_EE$Significant)
+colnames(merged_top250_EE)
+```
+
+```{r}
+ 
+me_and_lit_top250_EE_gt <- merged_top250_EE %>%
+  
+  # filter(Author != "Perez") %>% #no perez (shorter)
+  
+  filter(n() >=2, .by = gene) %>% # n() gives no. of rows by current gene grouping
+  
+ # filter(H_EE_vs_SH.adjp <= 0.5) %>%
+ #  
+  
+  arrange(H_EE_vs_SH.adjp) %>%
+  
+  mutate(EE_dir = if_else(H_EE_vs_SH.log2FC > 0, "Up \u2191 in EE",
+                          "Down \u2193 in EE")) %>%
+  
+  
+  select(c(row_id, gene, description, 
+            Author, Year, Animal, Region, Condition, Exp_type, sym, 
+           H_EE_vs_SH.sym:H_EE_vs_SH.adjp, A_YNG_vs_OLD.sym:A_YNG_vs_OLD.adjp,
+           EE_dir)) %>% # 2
+
+
+ gt(
+    groupname_col = "EE_dir", # 
+    rowname_col = "row_id"
+  ) %>%
+  
+  cols_merge( # merg year & col
+    columns = c(Author, Year),
+    pattern = "{1} {2}"
+  ) %>% 
+
+
+  fmt_number(decimals = 2)  %>%
+  
+    tab_spanner_delim( delim = ".", # SPLIT 2 SPANNER HEADS
+                    split = "first", limit = 1) %>%
+  
+   cols_label(
+    description = "Protein Description",
+    Exp_type = "Type",
+    # Author_Year = "Study",
+    Animal = "Ani.",
+    gene = "",
+    sym = "EE", 
+    H_EE_vs_SH.sym = "EE",
+    A_YNG_vs_OLD.sym = "YNG",
+    ) %>%
+  
+
+#        tab_header(
+#     title = md("Comparison to **Alvarez-Castelao et al., 2017** across Housing & Age"),
+#     # subtitle = md("`2026_09_17` - `Top 40 overlap | 56 sig given & mapped | (Prot Hip Pigs)`")
+# subtitle = md("`2026_09_17` - `top 50 - sorted by EE | 214/225 mapped | (Prot Hip Camk2a-BOBCAT mice)`")
+#     ) %>%
+
+  tab_style( # STUB STYLE
+    style = list(cell_text(size = px(10))),
+    locations = cells_stub()) %>%
+  
+  tab_style( # row/groups italics
+    style = cell_text(style = "italic", size = px(12)),
+    locations = cells_row_groups()) %>%
+
+  
+    tab_options(# GENERAL TABLE OPTIONS
+    table.border.top.width = px(2), # very top of table
+    table.border.bottom.width = px(2), # very bottom of table |not very visible
+    table.border.bottom.color = "#BDBDBD",
+    column_labels.border.top.width = px(2), # top of column labs |not very vis
+    column_labels.border.top.color = "#BDBDBD", 
+    column_labels.border.bottom.width = px(2), # top of column labs |not very vis
+    column_labels.border.bottom.color = "#BDBDBD", 
+    heading.border.bottom.width = px(2), # more visible than above
+    heading.border.bottom.color = "#BDBDBD", # more visible than above
+    table.font.size = "11px",
+     stub.font.size = "12px",
+    #row_group.font.weight = "bold",
+  ) %>%
+  
+  opt_vertical_padding(scale = 0.22) %>% # vert padding
+  
+  cols_align(
+    align = "center",
+    columns = !c(1:9)) %>%
+  
+  tab_style( # Spanner styling 
+    style = cell_text(size = "90%"),
+    locations = cells_column_spanners()) %>%
+
+    tab_spanner(label = "EE Literature",
+              columns = c(Author, Year, Animal, Region, Condition, Exp_type,
+                          sym))  %>%
+  
+  
+  tab_style( # Cell column styling! 
+    style = cell_text(size = "99%", style = "italic"),
+    locations = cells_column_labels()) %>%
+  
+    tab_style( # Prevent breaking of value columns!
+    style = cell_text(whitespace = "nowrap"),
+    locations = cells_body(columns = !1:3)) %>%
+  
+  
+  tab_style( # gene name column styling
+    style = cell_text(size = px(12), style = "italic"),
+    locations = cells_body(columns = gene)) %>%
+  
+   tab_style( # region, method, & exp font smaller
+    style = cell_text(size = px(9)),
+    locations = cells_body(columns = c(Animal, Region, Condition, Exp_type))
+  ) %>%
+  
+
+  
+  
+  #______UP_____________
+  tab_style( # UP & ADJ P SIG!
+    style = list(cell_fill(color = "#fccad8"), cell_text(color = "#FF0099")),
+    locations = up_sig_05_loc) %>%
+  
+  tab_style( 
+    style = list(cell_fill(color = "#fddde6"), cell_text(color = "#d33682")),
+    locations = up_sig_1_loc ) %>%
+  
+  tab_style( 
+    style = list(cell_fill(color = "#FEEEF3"), cell_text(color = "#d33682")),
+    locations = up_5_loc) %>%
+  
+  tab_style(style = list(cell_text(color = "#d33682")),
+            locations = up_fc_loc) %>%
+  
+  #______DOWN_____________
+  tab_style(
+    style = list(cell_fill(color = "#C0DDF9"), cell_text(color = "#0080FF")),
+    locations = down_sig_05_loc) %>%
+  
+  tab_style(
+    style = list(cell_fill(color = "#DBECFC"),cell_text(color = "#2380c1")),
+    locations = down_sig_1_loc) %>%
+  
+  tab_style( 
+    style = list(cell_fill(color = "#EFF6FD"), cell_text(color = "#2380c1")),
+    locations = down_5_loc) %>%
+  
+    tab_style(style = list(cell_text(color = "#2380c1")),
+            locations = down_fc_loc) %>%
+  
+  
+  #_______PAPER_ARROWS_________
+  tab_style( # UP & ADJ P SIG!
+      style = list(cell_fill(color = "#FDD4DF"), cell_text(color = "#E91B8E")),
+    locations = list(cells_body(rows = sym == "\u2191 *", columns = c(sym)))) %>%
+
+  tab_style( # Up!
+        style = list(cell_fill(color = "#FEE6ED"), cell_text(color = "#d33682")),
+    locations = list(cells_body(rows = sym == "\u2191", columns = c(sym)))) %>%
+  
+  tab_style( # Down & ADJ P SIG!
+   style = list(cell_fill(color = "#CEE5FB"),cell_text(color = "#1280E0")),
+    locations = list(cells_body(rows = sym == "\u2193 *", columns = c(sym)))) %>%
+  
+  tab_style( # Down!
+    style = list(cell_fill(color = "#E5F1FD"), cell_text(color = "#2380c1")),
+    locations = list(cells_body(rows = sym == "\u2193", columns = c(sym)))) %>%
+  
+  
+  #___SPANNER_COLORS____________
+  tab_style(style = list(cell_fill(color = "#AFCC9F")),
+      locations = cells_column_spanners(spanners = contains("H_EE_vs_SH"))) %>%
+  # tab_style(style = list(cell_fill(color = "#D4E4CB"),
+  #                        cell_borders(sides = c("left","right"),
+  #                                     color = "#D3D3D3")),
+  #       locations = cells_column_spanners(
+  #         spanners = matches("HxA_EE_YNG_vs_SH_YNG|HxA_EE_OLD_vs_SH_OLD"))) %>%
+  
+  tab_style(style = cell_fill(color = "#BFBBD5"),
+      locations = cells_column_spanners(spanners = contains("A_YNG_vs_OLD"))) %>%
+  # tab_style(style = list(cell_fill(color = "#DDDCE9"),
+  #                        cell_borders(sides = "left", color = "#D3D3D3")),
+  #       locations = cells_column_spanners(
+  #         spanners = matches("HxA_EE_YNG_vs_EE_OLD|HxA_SH_YNG_vs_SH_OLD"))) %>%
+
+  
+  
+   tab_style(style = list(cell_fill(color = "#F9F7ED"), 
+                          cell_borders(sides = "right", color = "#D3D3D3")),
+      locations = cells_column_spanners(spanners = contains("EE Literature"))) %>%
+  
+ #____NAs____Grey_out_NA_values________
+    tab_style( # Down & ADJ P SIG!
+    style = list(cell_text(color = "grey70", size = px(10))),
+    locations = list(
+      cells_body(rows = is.na(description),
+        columns = c(description, sym,
+           # H_EE_vs_SH.sym:HxA_SH_YNG_vs_SH_OLD.adjp,
+            H_EE_vs_SH.sym:H_EE_vs_SH.adjp, A_YNG_vs_OLD.sym:A_YNG_vs_OLD.adjp
+           ))
+    )
+  )
+  
+
+me_and_lit_top250_EE_gt  #print
+```
+
+## AGE TOP 250
+
+```{r}
+mapped_comp_top250_AGE <- mapped_comp %>%
+  # filter(Label %in% c("H_EE_vs_SH", "A_YNG_vs_OLD")) %>%
+  filter(Label == "A_YNG_vs_OLD") %>%
+  slice_min(adj.pvalue, n=250, with_ties = FALSE) %>%
+  mutate(row_id = as.character(row_number()))
+  
+mapped_comp_top250_AGE_genes <- mapped_comp_top250_AGE %>%
+  pull(gene) %>%
+  unique() # 
+```
+
+```{r}
+
+merged_top250_AGE <- merged_trimmed %>%
+  filter(Gene_name %in% mapped_comp_top250_AGE_genes) %>%
+  filter(Author == "Borgmeyer" | # keep all borg + those sig & pvalues
+         # Author == "Wassouf" & pvalue <=0.15 | # same
+           when_any(Significant == "yes", pvalue <=0.05)) %>%
+  filter(!(Author == "Perez" & Condition != c("all"))) %>%
+  left_join(select(mapped_comp_sym, Protein:gene,
+                   H_EE_vs_SH.sym:H_EE_vs_SH.adjp,
+                   A_YNG_vs_OLD.sym:A_YNG_vs_OLD.adjp),
+            by = join_by("Gene_name" == "gene"))  %>%
+  left_join(select(mapped_comp_top250_AGE, gene, row_id),
+            by = join_by("Gene_name" == "gene")) 
+
+
+  
+# rename col
+names(merged_top250_AGE)[names(merged_top250_AGE) == "Gene_name"] <- "gene"
+
+unique(merged_top250_AGE$Significant)
+colnames(merged_top250_AGE)
+```
+
+```{r}
+me_and_lit_top250_AGE_gt <- merged_top250_AGE %>%
+  # filter(Author != "Perez") %>% #no perez (shorter)
+  filter(n() >=2, .by = gene) %>% # n() gives no. of rows by current gene grouping
+  
+  # #_______v2_YNG_main___
+  mutate(YNG_dir = if_else(A_YNG_vs_OLD.log2FC > 0, "Up \u2191 in YNG",
+                           "Down \u2193 in YNG")) %>%
+  
+  # arrange(Exp_type, A_YNG_vs_OLD.adjp) %>%
+   arrange( A_YNG_vs_OLD.adjp) %>%
+  
+  select(c(row_id, gene, description, 
+           Author, Year, Animal, Region, Condition, Exp_type, sym, 
+           H_EE_vs_SH.sym:H_EE_vs_SH.adjp, A_YNG_vs_OLD.sym:A_YNG_vs_OLD.adjp,
+           YNG_dir)) %>% # 2
+  
+  
+  gt(
+    groupname_col = "YNG_dir", # 
+    rowname_col = "row_id"
+  ) %>%
+  
+  cols_merge( # merg year & col
+    columns = c(Author, Year),
+    pattern = "{1} {2}") %>% 
+  
+  
+  fmt_number(decimals = 2)  %>%
+  
+  tab_spanner_delim( delim = ".", # SPLIT 2 SPANNER HEADS
+                     split = "first", limit = 1) %>%
+  
+  cols_label(
+    description = "Protein Description",
+    Exp_type = "Type",
+    # Author_Year = "Study",
+    Animal = "Ani.",
+    gene = "",
+    sym = "EE", 
+    H_EE_vs_SH.sym = "EE",
+    A_YNG_vs_OLD.sym = "YNG",
+  ) %>%
+  
+
+#        tab_header(
+#     title = md("Comparison to **Alvarez-Castelao et al., 2017** across Housing & Age"),
+#     # subtitle = md("`2026_09_17` - `Top 40 overlap | 56 sig given & mapped | (Prot Hip Pigs)`")
+# subtitle = md("`2026_09_17` - `top 50 - sorted by EE | 214/225 mapped | (Prot Hip Camk2a-BOBCAT mice)`")
+#     ) %>%
+
+  tab_style( # STUB STYLE
+    style = list(cell_text(size = px(10))),
+    locations = cells_stub()) %>%
+  
+  tab_style( # row/groups italics
+    style = cell_text(style = "italic", size = px(12)),
+    locations = cells_row_groups()) %>%
+
+  
+    tab_options(# GENERAL TABLE OPTIONS
+    table.border.top.width = px(2), # very top of table
+    table.border.bottom.width = px(2), # very bottom of table |not very visible
+    table.border.bottom.color = "#BDBDBD",
+    column_labels.border.top.width = px(2), # top of column labs |not very vis
+    column_labels.border.top.color = "#BDBDBD", 
+    column_labels.border.bottom.width = px(2), # top of column labs |not very vis
+    column_labels.border.bottom.color = "#BDBDBD", 
+    heading.border.bottom.width = px(2), # more visible than above
+    heading.border.bottom.color = "#BDBDBD", # more visible than above
+    table.font.size = "11px",
+     stub.font.size = "12px",
+    #row_group.font.weight = "bold",
+  ) %>%
+  
+  opt_vertical_padding(scale = 0.25) %>% # vert padding
+  
+  cols_align(
+    align = "center",
+    columns = !c(1:9)) %>%
+  
+  tab_style( # Spanner styling 
+    style = cell_text(size = "90%"),
+    locations = cells_column_spanners()) %>%
+
+    tab_spanner(label = "EE Literature",
+              columns = c(Author, Year, Animal, Region, Condition, Exp_type,
+                          sym))  %>%
+  
+  
+  tab_style( # Cell column styling! 
+    style = cell_text(size = "99%", style = "italic"),
+    locations = cells_column_labels()) %>%
+  
+    tab_style( # Prevent breaking of value columns!
+    style = cell_text(whitespace = "nowrap"),
+    locations = cells_body(columns = !1:3)) %>%
+  
+  
+  tab_style( # gene name column styling
+    style = cell_text(size = px(12), style = "italic"),
+    locations = cells_body(columns = gene)) %>%
+  
+   tab_style( # region, method, & exp font smaller
+    style = cell_text(size = px(9)),
+    locations = cells_body(columns = c(Animal, Region, Condition, Exp_type))
+  ) %>%
+  
+
+  
+  
+  #______UP_____________
+  tab_style( # UP & ADJ P SIG!
+    style = list(cell_fill(color = "#fccad8"), cell_text(color = "#FF0099")),
+    locations = up_sig_05_loc) %>%
+  
+  tab_style( 
+    style = list(cell_fill(color = "#fddde6"), cell_text(color = "#d33682")),
+    locations = up_sig_1_loc ) %>%
+  
+  tab_style( 
+    style = list(cell_fill(color = "#FEEEF3"), cell_text(color = "#d33682")),
+    locations = up_5_loc) %>%
+  
+  tab_style(style = list(cell_text(color = "#d33682")),
+            locations = up_fc_loc) %>%
+  
+  #______DOWN_____________
+  tab_style(
+    style = list(cell_fill(color = "#C0DDF9"), cell_text(color = "#0080FF")),
+    locations = down_sig_05_loc) %>%
+  
+  tab_style(
+    style = list(cell_fill(color = "#DBECFC"),cell_text(color = "#2380c1")),
+    locations = down_sig_1_loc) %>%
+  
+  tab_style( 
+    style = list(cell_fill(color = "#EFF6FD"), cell_text(color = "#2380c1")),
+    locations = down_5_loc) %>%
+  
+    tab_style(style = list(cell_text(color = "#2380c1")),
+            locations = down_fc_loc) %>%
+  
+  
+  #_______PAPER_ARROWS_________
+  tab_style( # UP & ADJ P SIG!
+    style = list(cell_fill(color = "#FDD4DF"), cell_text(color = "#E91B8E")),
+    locations = list(cells_body(
+      rows = sym == "\u2191 *",  columns = c(sym)))) %>%
+
+  tab_style( # Up!
+        style = list(cell_fill(color = "#FEE6ED"), cell_text(color = "#d33682")),
+    locations = list(cells_body(
+      rows = sym == "\u2191", columns = c(sym)))) %>%
+      # columns = c(Author, Animal, Region, Condition, Exp_type, sym)))) %>%
+
+  
+  tab_style( # Down & ADJ P SIG!
+   style = list(cell_fill(color = "#CEE5FB"),cell_text(color = "#1280E0")),
+    locations = list(cells_body(
+      rows = sym == "\u2193 *", columns = c(sym)))) %>%
+
+  
+  tab_style( # Down!
+    style = list(cell_fill(color = "#E5F1FD"), cell_text(color = "#2380c1")),
+    locations = list(cells_body(
+      rows = sym == "\u2193", columns = c(sym)))) %>%
+  
+  
+  #___SPANNER_COLORS____________
+  tab_style(style = list(cell_fill(color = "#AFCC9F")),
+      locations = cells_column_spanners(spanners = contains("H_EE_vs_SH"))) %>%
+  # tab_style(style = list(cell_fill(color = "#D4E4CB"),
+  #                        cell_borders(sides = c("left","right"),
+  #                                     color = "#D3D3D3")),
+  #       locations = cells_column_spanners(
+  #         spanners = matches("HxA_EE_YNG_vs_SH_YNG|HxA_EE_OLD_vs_SH_OLD"))) %>%
+  
+  tab_style(style = cell_fill(color = "#BFBBD5"),
+      locations = cells_column_spanners(spanners = contains("A_YNG_vs_OLD"))) %>%
+  # tab_style(style = list(cell_fill(color = "#DDDCE9"),
+  #                        cell_borders(sides = "left", color = "#D3D3D3")),
+  #       locations = cells_column_spanners(
+  #         spanners = matches("HxA_EE_YNG_vs_EE_OLD|HxA_SH_YNG_vs_SH_OLD"))) %>%
+
+  
+  
+   tab_style(style = list(cell_fill(color = "#F9F7ED"), 
+                          cell_borders(sides = "right", color = "#D3D3D3")),
+      locations = cells_column_spanners(spanners = contains("EE Literature"))) %>%
+  
+ #____NAs____Grey_out_NA_values________
+    tab_style( # Down & ADJ P SIG!
+    style = list(cell_text(color = "grey70", size = px(10))),
+    locations = list(
+      cells_body(rows = is.na(description),
+        columns = c(description, sym,
+           # H_EE_vs_SH.sym:HxA_SH_YNG_vs_SH_OLD.adjp,
+            H_EE_vs_SH.sym:H_EE_vs_SH.adjp, A_YNG_vs_OLD.sym:A_YNG_vs_OLD.adjp
+           ))
+    )
+  )
+  
+
+me_and_lit_top250_AGE_gt  #print
+```
+
+# Top Lit findings
+
+unique(merged_EElit_2_or_more\$Gene_name)
+
+length(unique(merged_EElit_2_or_more\$Gene_name)) \# 23
+
+```{r}
+merged_EElit_2more <- merged_trimmed %>% # 68723
+    filter(Author == "Borgmeyer" | # keep all borg + those sig & pvalues
+           # Author == "Wassouf" & pvalue <=0.15 | # same
+           when_any(Significant == "yes", pvalue <=0.05)) %>%
+  filter(!(Author == "Perez" & Condition != c("all"))) %>%
+  group_by(Gene_name) %>%
+  filter(n() >=2) %>%
+  ungroup() 
+
+# filter(n() >=5, .by = Gene_name) %>%  # 2-68498 | 3-68478 | 4-18672 | 5-15212
+
+merged_EElit_2more_genelist <- unique(merged_EElit_2more$Gene_name)
+```
+
+```{r}
+# all "sig" except borgmeyer (because lack of adjp)
+# write_excel_csv( merged_EElit_2more,
+#                  "output/2026_12_merged_EElit_2more.csv")
+```
+
+```{r}
+merged_EElit_2more_comp  <- merged_EElit_2more %>%
+  left_join(select(mapped_comp_sym, Protein:gene,
+                   H_EE_vs_SH.sym:H_EE_vs_SH.adjp,
+                   A_YNG_vs_OLD.sym:A_YNG_vs_OLD.adjp),
+            by = join_by("Gene_name" == "gene"))  %>%
+  left_join(select(mapped_comp_top250_EE, gene, row_id), #w / EE top 250 rankings
+            by = join_by("Gene_name" == "gene")) %>%
+  rename(gene = Gene_name)
+
+
+```
+
+```{r}
+merged_EElit_2more_comp_gt <- merged_EElit_2more_comp %>%
+  
+  # filter(n() >=2, .by = gene) %>% # n() gives no. of rows by current gene grouping
+  
+ # filter(H_EE_vs_SH.adjp <= 0.5) %>%
+ #  
+  
+  arrange(H_EE_vs_SH.adjp, gene) %>%
+  
+  mutate(EE_dir = if_else(H_EE_vs_SH.log2FC > 0, "Up \u2191 in EE",
+                          "Down \u2193 in EE")) %>%
+  
+  
+  select(c(row_id, gene, description, 
+            Author, Year, Animal, Region, Condition, Method, Exp_type, sym, 
+           H_EE_vs_SH.sym:H_EE_vs_SH.adjp, A_YNG_vs_OLD.sym:A_YNG_vs_OLD.adjp,
+           EE_dir)) %>% # 2
+
+
+ gt(
+    groupname_col = "EE_dir", # 
+    rowname_col = "row_id"
+  ) %>%
+  
+  cols_merge( # merg year & col
+    columns = c(Author, Year),
+    pattern = "{1} {2}"
+  ) %>% 
+
+
+  fmt_number(decimals = 2)  %>%
+  
+    tab_spanner_delim( delim = ".", # SPLIT 2 SPANNER HEADS
+                    split = "first", limit = 1) %>%
+  
+   cols_label(
+    description = "Protein Description",
+    Exp_type = "Type",
+    # Author_Year = "Study",
+    Animal = "Ani.",
+    gene = "",
+    sym = "EE", 
+    H_EE_vs_SH.sym = "EE",
+    A_YNG_vs_OLD.sym = "YNG",
+    ) %>%
+  
+
+#        tab_header(
+#     title = md("Comparison to **Alvarez-Castelao et al., 2017** across Housing & Age"),
+#     # subtitle = md("`2026_09_17` - `Top 40 overlap | 56 sig given & mapped | (Prot Hip Pigs)`")
+# subtitle = md("`2026_09_17` - `top 50 - sorted by EE | 214/225 mapped | (Prot Hip Camk2a-BOBCAT mice)`")
+#     ) %>%
+
+  tab_style( # STUB STYLE
+    style = list(cell_text(size = px(10))),
+    locations = cells_stub()) %>%
+  
+  tab_style( # row/groups italics
+    style = cell_text(style = "italic", size = px(12)),
+    locations = cells_row_groups()) %>%
+
+  
+    tab_options(# GENERAL TABLE OPTIONS
+    table.border.top.width = px(2), # very top of table
+    table.border.bottom.width = px(2), # very bottom of table |not very visible
+    table.border.bottom.color = "#BDBDBD",
+    column_labels.border.top.width = px(2), # top of column labs |not very vis
+    column_labels.border.top.color = "#BDBDBD", 
+    column_labels.border.bottom.width = px(2), # top of column labs |not very vis
+    column_labels.border.bottom.color = "#BDBDBD", 
+    heading.border.bottom.width = px(2), # more visible than above
+    heading.border.bottom.color = "#BDBDBD", # more visible than above
+    table.font.size = "11px",
+     stub.font.size = "12px",
+    #row_group.font.weight = "bold",
+  ) %>%
+  
+  opt_vertical_padding(scale = 0.25) %>% # vert padding
+  
+  cols_align(
+    align = "center",
+    columns = !c(1:9)) %>%
+  
+  tab_style( # Spanner styling 
+    style = cell_text(size = "90%"),
+    locations = cells_column_spanners()) %>%
+
+    tab_spanner(label = "EE Literature",
+              columns = c(Author, Year, Animal, Region, Condition, Method, Exp_type,
+                          sym))  %>%
+  
+  
+  tab_style( # Cell column styling! 
+    style = cell_text(size = "99%", style = "italic"),
+    locations = cells_column_labels()) %>%
+  
+    tab_style( # Prevent breaking of value columns!
+    style = cell_text(whitespace = "nowrap"),
+    locations = cells_body(columns = !1:3)) %>%
+  
+  
+  tab_style( # gene name column styling
+    style = cell_text(size = px(12), style = "italic"),
+    locations = cells_body(columns = gene)) %>%
+  
+   tab_style( # region, method, & exp font smaller
+    style = cell_text(size = px(9)),
+    locations = cells_body(columns = c(Animal, Region, Condition,Method, Exp_type))
+  ) %>%
+  
+
+  
+  
+  #______UP_____________
+  tab_style( # UP & ADJ P SIG!
+    style = list(cell_fill(color = "#fccad8"), cell_text(color = "#FF0099")),
+    locations = up_sig_05_loc) %>%
+  
+  tab_style( 
+    style = list(cell_fill(color = "#fddde6"), cell_text(color = "#d33682")),
+    locations = up_sig_1_loc ) %>%
+  
+  tab_style( 
+    style = list(cell_fill(color = "#FEEEF3"), cell_text(color = "#d33682")),
+    locations = up_5_loc) %>%
+  
+  tab_style(style = list(cell_text(color = "#d33682")),
+            locations = up_fc_loc) %>%
+  
+  #______DOWN_____________
+  tab_style(
+    style = list(cell_fill(color = "#C0DDF9"), cell_text(color = "#0080FF")),
+    locations = down_sig_05_loc) %>%
+  
+  tab_style(
+    style = list(cell_fill(color = "#DBECFC"),cell_text(color = "#2380c1")),
+    locations = down_sig_1_loc) %>%
+  
+  tab_style( 
+    style = list(cell_fill(color = "#EFF6FD"), cell_text(color = "#2380c1")),
+    locations = down_5_loc) %>%
+  
+    tab_style(style = list(cell_text(color = "#2380c1")),
+            locations = down_fc_loc) %>%
+  
+  
+  #_______PAPER_ARROWS_________
+  tab_style( # UP & ADJ P SIG!
+      style = list(cell_fill(color = "#FDD4DF"), cell_text(color = "#E91B8E")),
+    locations = list(cells_body(rows = sym == "\u2191 *", columns = c(sym)))) %>%
+
+  tab_style( # Up!
+        style = list(cell_fill(color = "#FEE6ED"), cell_text(color = "#d33682")),
+    locations = list(cells_body(rows = sym == "\u2191", columns = c(sym)))) %>%
+  
+  tab_style( # Down & ADJ P SIG!
+   style = list(cell_fill(color = "#CEE5FB"),cell_text(color = "#1280E0")),
+    locations = list(cells_body(rows = sym == "\u2193 *", columns = c(sym)))) %>%
+  
+  tab_style( # Down!
+    style = list(cell_fill(color = "#E5F1FD"), cell_text(color = "#2380c1")),
+    locations = list(cells_body(rows = sym == "\u2193", columns = c(sym)))) %>%
+  
+  
+  #___SPANNER_COLORS____________
+  tab_style(style = list(cell_fill(color = "#AFCC9F")),
+      locations = cells_column_spanners(spanners = contains("H_EE_vs_SH"))) %>%
+  # tab_style(style = list(cell_fill(color = "#D4E4CB"),
+  #                        cell_borders(sides = c("left","right"),
+  #                                     color = "#D3D3D3")),
+  #       locations = cells_column_spanners(
+  #         spanners = matches("HxA_EE_YNG_vs_SH_YNG|HxA_EE_OLD_vs_SH_OLD"))) %>%
+  
+  tab_style(style = cell_fill(color = "#BFBBD5"),
+      locations = cells_column_spanners(spanners = contains("A_YNG_vs_OLD"))) %>%
+  # tab_style(style = list(cell_fill(color = "#DDDCE9"),
+  #                        cell_borders(sides = "left", color = "#D3D3D3")),
+  #       locations = cells_column_spanners(
+  #         spanners = matches("HxA_EE_YNG_vs_EE_OLD|HxA_SH_YNG_vs_SH_OLD"))) %>%
+
+  
+  
+   tab_style(style = list(cell_fill(color = "#F9F7ED"), 
+                          cell_borders(sides = "right", color = "#D3D3D3")),
+      locations = cells_column_spanners(spanners = contains("EE Literature"))) %>%
+  
+ #____NAs____Grey_out_NA_values________
+    tab_style( # Down & ADJ P SIG!
+    style = list(cell_text(color = "grey70", size = px(10))),
+    locations = list(
+      cells_body(rows = is.na(description),
+        columns = c(description, sym,
+           # H_EE_vs_SH.sym:HxA_SH_YNG_vs_SH_OLD.adjp,
+            H_EE_vs_SH.sym:H_EE_vs_SH.adjp, A_YNG_vs_OLD.sym:A_YNG_vs_OLD.adjp
+           ))
+    )
+  )
+  
+
+merged_EElit_2more_comp_gt  #print
+```
+
+### 2026_12_intro
+
+counts of sig by gene/protein & by study
+
+```{r}
+my_theme <- 
+  theme(
+    axis.text.y = element_text(size =7, color ="grey10"),
+    axis.text.x = element_text(size = 7, color ="grey10"),
+    axis.title.y= element_text(size = 9, color ="grey10"),
+    axis.title.x = element_text(size = 7, color ="grey10"),
+    
+    panel.spacing = unit(0.2, "cm"),  # Removes space between panel 
+    legend.title = element_text(color = "grey10", face = "italic",  size = 9),
+    legend.margin = margin(-5,0,0,0), # space between plot & legend
+    legend.key.size = unit(0.5, "cm"), # size of legend key icon,
+    axis.ticks = element_line(linewidth = .1, colour = "grey15"),
+    panel.border = element_rect(color = "grey10",linewidth = 0.3), #plot bord
+    strip.background = element_rect(color = 'grey10', fill = 'grey90',linewidth = .2),
+    strip.text = element_text(face = "italic", size = 10),
+    plot.title = element_text(size = 11.5,  color = "grey10",face = "italic"),
+    plot.subtitle = element_text(size = 9,  color = "grey10",face = "italic"),
+    # panel.grid.major = element_line(color = "grey90", linewidth = 0.15),
+    # panel.grid.minor = element_line(color = "grey95", linewidth = 0.15),
+    panel.grid.major = element_blank(),
+    panel.grid.minor = element_blank(),
+    legend.position = "bottom"
+  )
+```
+
+```{r}
+merged_EElit_3more_top <- merged_EElit_2more %>%
+  mutate(omics = if_else(str_detect(Method, "ELISA|WB|RT-PCR"), "targeted", "omic")) %>%
+  # group_by(Exp_type, omics, In_EE) %>%
+  count(Gene_name) %>%
+  filter(n >= 3)
+```
+
+```{r}
+#unique(merged_EElit_2more$Method) # check unique methods
+# unique(merged_EElit_2more$Exp_type)   # check the exact label for mRNA first
+
+merged_EElit_2more_top <- merged_EElit_2more %>%
+  mutate(omics = if_else(str_detect(Method, "ELISA|WB|RT-PCR"), "targeted", "omics")) %>%
+  group_by(Exp_type, omics, In_EE) %>%
+  count(Gene_name)
+
+plot_df_v1 <- merged_EElit_2more_top %>%
+  ungroup() %>%
+  group_by(Exp_type) %>%
+  filter(n >= 3) %>%                                   # cutoff applied within each of protein / mRNA
+  ungroup() %>%
+  mutate(n_signed = if_else(In_EE == "down", -n, n),
+         gene_by_type = tidytext::reorder_within(Gene_name, abs(n_signed), Exp_type))
+
+ggplot(plot_df_v1, aes(x = n_signed, y = gene_by_type, fill = In_EE)) +
+  geom_col(alpha = 0.7, color = "grey10", linewidth = 0.3) +
+  geom_vline(xintercept = 0, linewidth = 0.2) +
+  tidytext::scale_y_reordered() +                      # strips the helper suffix from the labels
+  facet_grid(omics ~ Exp_type, scales = "free_y", space = "free_y") +
+  scale_x_continuous(labels = abs) +
+  scale_fill_manual(values = c(up = "#D0354E", down = "#267BC3")) +
+  labs(x = "No. of Observations (Significant*)", y = NULL, fill = "In EE") +
+  theme_bw() +
+  my_theme +
+  theme(strip.text.y = element_text(angle = 0))
+```
+
+```{r}
+plot_df_2 <- merged_EElit_2more %>%
+  mutate(omics = if_else(str_detect(Method, "ELISA|WB|RT-PCR"), "targeted", "omics")) %>%
+  distinct(Exp_type, omics, In_EE, Gene_name, Author_Year) %>%     # one row per study (see note below)
+  add_count(Exp_type, omics, In_EE, Gene_name, name = "n") %>%
+  filter(n >= 2) %>%
+  mutate(n_signed = if_else(In_EE == "down", -1, 1),         # each study = one block of height 1
+         gene_by_type = tidytext::reorder_within(Gene_name, n, Exp_type))
+
+ggplot(plot_df_2, aes(x = n_signed, y = gene_by_type, fill = Author_Year,
+                    color = In_EE)) +
+  geom_col(linewidth = 0.3, alpha = 0.9) + 
+  geom_vline(xintercept = 0, linewidth = 0.2) +
+  tidytext::scale_y_reordered() +
+  colorspace::scale_fill_discrete_qualitative(palette = "Dynamic") +
+  scale_color_manual(values = c(up = "#D0354E", down = "#267BC3")) +
+  facet_grid(omics ~ Exp_type, scales = "free_y", space = "free_y") +
+  scale_x_continuous(labels = abs) +
+  labs(x = "No. of Studies", y = NULL, fill = "Study") +
+    theme_bw() +
+  my_theme +
+  theme(strip.text.y = element_text(angle = 0),
+        legend.position = "right",
+        legend.justification = "top",
+        # legend.position = "none",
+        legend.key.size = unit(0.3, "cm"),
+        legend.text = element_text(size = 7))
+```
+
+```{r}
+tile_df <- merged_EElit_2more %>%
+  mutate(omics = if_else(str_detect(Method, "ELISA|WB|RT-PCR"), "targeted", "omics")) %>%
+  distinct(Exp_type, omics, In_EE, Gene_name, Author_Year) %>%
+  group_by(Exp_type, omics, Gene_name, Author_Year) %>%
+  summarise(direction = if (n_distinct(In_EE) > 1) "mixed" else first(In_EE),
+            .groups = "drop") %>%
+  group_by(Exp_type, Gene_name) %>%
+  mutate(n_total = n_distinct(Author_Year)) %>%
+  ungroup() %>%
+  filter(n_total >= 3)
+
+tile_df_list <- unique(tile_df$Gene_name)
+
+study_levels <- tile_df %>%
+  distinct(Author_Year) %>%
+  mutate(yr = as.numeric(stringr::str_extract(Author_Year, "\\d{4}"))) %>%
+  arrange(yr, Author_Year) %>%
+  pull(Author_Year)
+
+tile_df <- tile_df %>%
+  mutate(Author_Year = factor(Author_Year, levels = study_levels),
+         direction = factor(direction, levels = c("up", "down", "mixed")))
+
+ggplot(tile_df, aes(x = Author_Year, y = reorder(Gene_name, n_total), fill = direction)) +
+  geom_tile(color = "white", alpha = 0.7) +
+  facet_grid(omics ~ Exp_type, scales = "free", space = "free") +
+  scale_fill_manual(values = c(up = "#D0354E", down = "#267BC3", mixed = "grey55")) +
+  labs(x = NULL, y = NULL, fill = "In EE") +
+  theme_bw() +
+  my_theme +
+  theme(axis.text.x = element_text(angle = 60, hjust = 1, size = 6))
+```
+
+```{r}
+## Contrasts 2 show - just main comps
+my_contrasts <- c(
+  "H_EE_vs_SH"   = "EE vs SH",
+  "A_YNG_vs_OLD" = "YNG vs OLD"
+)
+
+needed_cols <- c(paste0(names(my_contrasts), ".log2FC"), paste0(names(my_contrasts), ".adjp"))
+missing_cols <- setdiff(needed_cols, names(merged_EElit_2more_comp))
+if (length(missing_cols) > 0) {
+  stop("These columns aren't in merged_EElit_2more_comp: ",
+       paste(missing_cols, collapse = ", "),
+       "\nAvailable result columns: ",
+       paste(grep("\\.(log2FC|adjp)$", names(merged_EElit_2more_comp), value = TRUE), collapse = ", "))
+}
+
+## EE lit tiles (rep of above from intro)
+lit_df <- merged_EElit_2more_comp %>%
+  filter(!is.na(Author_Year), !is.na(In_EE)) %>%
+  mutate(omics = if_else(str_detect(Method, "ELISA|WB|RT-PCR"), "targeted", "omics")) %>%
+  distinct(Exp_type, omics, In_EE, gene, Author_Year) %>%
+  group_by(Exp_type, omics, gene, Author_Year) %>%
+  summarise(direction = if (n_distinct(In_EE) > 1) "mixed" else first(In_EE),
+            .groups = "drop") %>%
+  group_by(Exp_type, gene) %>%
+  mutate(n_total = n_distinct(Author_Year)) %>%
+  ungroup() %>%
+  filter(n_total >= 3) %>%
+  mutate(sig_level = "literature")
+
+## 3 - my stats w 1 row per gene per contrast
+mine_stats <- merged_EElit_2more_comp %>%
+  select(gene, all_of(needed_cols)) %>%
+  tidyr::pivot_longer(-gene, names_to = c("contrast", ".value"),
+                      names_pattern = "^(.*)\\.(log2FC|adjp)$") %>%
+  filter(!is.na(log2FC)) %>%  # NA = not detected is blank
+  distinct(gene, contrast, .keep_all = TRUE)
+
+mine_df <- lit_df %>%
+  group_by(omics, gene) %>%
+  summarise(n_total = max(n_total), .groups = "drop") %>%   # all genes, mRNA- or protein-only
+  mutate(Exp_type = "Protein") %>%                          # your tiles sit in the Protein panel
+  inner_join(mine_stats, by = "gene", relationship = "many-to-many") %>%
+  mutate(Author_Year = unname(my_contrasts[contrast]),
+         direction = case_when(
+           adjp > 0.6   ~ "n.c.",                           # FIXED: matches top band
+           log2FC > 0   ~ "up",
+           .default     = "down"),
+         sig_level = case_when(
+           adjp <= 0.05 ~ "adj. p ≤ 0.05",
+           adjp <= 0.1  ~ "adj. p ≤ 0.1",
+           adjp <= 0.2  ~ "adj. p ≤ 0.2",
+           adjp <= 0.4  ~ "adj. p ≤ 0.4",
+           adjp <= 0.6  ~ "adj. p ≤ 0.6",
+           .default     = "adj. p > 0.6")) %>%
+  select(Exp_type, omics, gene, Author_Year, direction, sig_level, n_total)
+
+
+## Join in to a MERGED TILE DF
+tile_df <- bind_rows(lit_df, mine_df)
+
+study_levels <- lit_df %>%
+  distinct(Author_Year) %>%
+  mutate(yr = as.numeric(str_extract(Author_Year, "\\d{4}"))) %>%
+  arrange(yr, Author_Year) %>%
+  pull(Author_Year)
+
+tile_df <- tile_df %>%
+  mutate(Author_Year = factor(Author_Year, levels = c(study_levels, unname(my_contrasts))),
+         direction = factor(direction, levels = c("up", "down", "mixed", "n.c.")))
+
+n_prot_studies <- n_distinct(lit_df$Author_Year[lit_df$Exp_type == "Protein"])
+divider <- data.frame(Exp_type = "Protein", x = n_prot_studies + 0.5)
+
+
+## MAKE MERGED THE TILE PLOT
+
+# darkened group colours for the two labels; everything else stays grey30
+my_label_cols <- c("EE vs SH"   = colorspace::darken("#AFCC9F", 0.45),
+                   "YNG vs OLD" = colorspace::darken("#BFBBD5", 0.45))
+
+ggplot(tile_df, aes(x = Author_Year, y = reorder(gene, n_total),
+                    fill = direction, alpha = sig_level)) +
+  geom_tile(color = "white") +
+  geom_vline(data = divider, aes(xintercept = x), linewidth = 0.3, colour = "grey20") +
+  facet_grid(omics ~ Exp_type, scales = "free", space = "free") +
+  scale_x_discrete(labels = function(x) {
+    ifelse(x %in% names(my_label_cols),
+           glue::glue("<b style='color:{my_label_cols[x]}'>{x}</b>"),
+           x)
+  }) +
+  scale_fill_manual(values = c(up = "#D0354E", down = "#267BC3",
+                               mixed = "grey50", "n.c." = "grey90")) +
+  scale_alpha_manual(values = c("adj. p ≤ 0.05" = 0.85, literature = 0.85,
+                                "adj. p ≤ 0.1"  = 0.75,
+                                "adj. p ≤ 0.2"  = 0.55,
+                                "adj. p ≤ 0.4"  = 0.35,
+                                "adj. p ≤ 0.6"  = 0.15,
+                                "adj. p > 0.6"  = 1),
+                     breaks = c("adj. p ≤ 0.05", "adj. p ≤ 0.1", "adj. p ≤ 0.2",   # FIXED
+                                "adj. p ≤ 0.4", "adj. p ≤ 0.6"),
+                     name = "This study") +
+  guides(alpha = guide_legend(override.aes = list(fill = "#D0354E"))) +
+  labs(x = NULL, y = NULL, fill = "Direction") +
+  theme_bw() +
+  my_theme +
+  theme(axis.text.x = ggtext::element_markdown(angle = 60, hjust = 1, size = 6.5),
+        legend.key.size = unit(0.35, "cm"),
+        legend.text = element_text(size = 7.5))
+```
+
+```{r}
+merged_seen_in_3_EElit_gt <- merged_EElit_2more_comp %>%
+  
+ filter(gene %in% tile_df_list) %>%
+
+  
+  arrange(H_EE_vs_SH.adjp, gene) %>%
+  
+  mutate(EE_dir = if_else(H_EE_vs_SH.log2FC > 0, "Up \u2191 in EE",
+                          "Down \u2193 in EE")) %>%
+  
+  
+  select(c(row_id, gene, description, 
+            Author, Year, Animal, Region, Condition, Method, Exp_type, sym, 
+           H_EE_vs_SH.sym:H_EE_vs_SH.adjp, A_YNG_vs_OLD.sym:A_YNG_vs_OLD.adjp,
+           EE_dir)) %>% # 2
+
+
+ gt(
+    groupname_col = "EE_dir", # 
+    rowname_col = "row_id"
+  ) %>%
+  
+  cols_merge( # merg year & col
+    columns = c(Author, Year),
+    pattern = "{1} {2}"
+  ) %>% 
+
+
+  fmt_number(decimals = 2)  %>%
+  
+    tab_spanner_delim( delim = ".", # SPLIT 2 SPANNER HEADS
+                    split = "first", limit = 1) %>%
+  
+   cols_label(
+    description = "Protein Description",
+    Exp_type = "Type",
+    # Author_Year = "Study",
+    Animal = "Ani.",
+    gene = "",
+    sym = "EE", 
+    H_EE_vs_SH.sym = "EE",
+    A_YNG_vs_OLD.sym = "YNG",
+    ) %>%
+  
+
+#        tab_header(
+#     title = md("Comparison to **Alvarez-Castelao et al., 2017** across Housing & Age"),
+#     # subtitle = md("`2026_09_17` - `Top 40 overlap | 56 sig given & mapped | (Prot Hip Pigs)`")
+# subtitle = md("`2026_09_17` - `top 50 - sorted by EE | 214/225 mapped | (Prot Hip Camk2a-BOBCAT mice)`")
+#     ) %>%
+
+  tab_style( # STUB STYLE
+    style = list(cell_text(size = px(10))),
+    locations = cells_stub()) %>%
+  
+  tab_style( # row/groups italics
+    style = cell_text(style = "italic", size = px(12)),
+    locations = cells_row_groups()) %>%
+
+  
+    tab_options(# GENERAL TABLE OPTIONS
+    table.border.top.width = px(2), # very top of table
+    table.border.bottom.width = px(2), # very bottom of table |not very visible
+    table.border.bottom.color = "#BDBDBD",
+    column_labels.border.top.width = px(2), # top of column labs |not very vis
+    column_labels.border.top.color = "#BDBDBD", 
+    column_labels.border.bottom.width = px(2), # top of column labs |not very vis
+    column_labels.border.bottom.color = "#BDBDBD", 
+    heading.border.bottom.width = px(2), # more visible than above
+    heading.border.bottom.color = "#BDBDBD", # more visible than above
+    table.font.size = "11px",
+     stub.font.size = "12px",
+    #row_group.font.weight = "bold",
+  ) %>%
+  
+  opt_vertical_padding(scale = 0.25) %>% # vert padding
+  
+  cols_align(
+    align = "center",
+    columns = !c(1:9)) %>%
+  
+  tab_style( # Spanner styling 
+    style = cell_text(size = "90%"),
+    locations = cells_column_spanners()) %>%
+
+    tab_spanner(label = "EE Literature",
+              columns = c(Author, Year, Animal, Region, Condition, Method, Exp_type,
+                          sym))  %>%
+  
+  
+  tab_style( # Cell column styling! 
+    style = cell_text(size = "99%", style = "italic"),
+    locations = cells_column_labels()) %>%
+  
+    tab_style( # Prevent breaking of value columns!
+    style = cell_text(whitespace = "nowrap"),
+    locations = cells_body(columns = !1:3)) %>%
+  
+  
+  tab_style( # gene name column styling
+    style = cell_text(size = px(12), style = "italic"),
+    locations = cells_body(columns = gene)) %>%
+  
+   tab_style( # region, method, & exp font smaller
+    style = cell_text(size = px(9)),
+    locations = cells_body(columns = c(Animal, Region, Condition,Method, Exp_type))
+  ) %>%
+  
+
+  
+  
+  #______UP_____________
+  tab_style( # UP & ADJ P SIG!
+    style = list(cell_fill(color = "#fccad8"), cell_text(color = "#FF0099")),
+    locations = up_sig_05_loc) %>%
+  
+  tab_style( 
+    style = list(cell_fill(color = "#fddde6"), cell_text(color = "#d33682")),
+    locations = up_sig_1_loc ) %>%
+  
+  tab_style( 
+    style = list(cell_fill(color = "#FEEEF3"), cell_text(color = "#d33682")),
+    locations = up_5_loc) %>%
+  
+  tab_style(style = list(cell_text(color = "#d33682")),
+            locations = up_fc_loc) %>%
+  
+  #______DOWN_____________
+  tab_style(
+    style = list(cell_fill(color = "#C0DDF9"), cell_text(color = "#0080FF")),
+    locations = down_sig_05_loc) %>%
+  
+  tab_style(
+    style = list(cell_fill(color = "#DBECFC"),cell_text(color = "#2380c1")),
+    locations = down_sig_1_loc) %>%
+  
+  tab_style( 
+    style = list(cell_fill(color = "#EFF6FD"), cell_text(color = "#2380c1")),
+    locations = down_5_loc) %>%
+  
+    tab_style(style = list(cell_text(color = "#2380c1")),
+            locations = down_fc_loc) %>%
+  
+  
+  #_______PAPER_ARROWS_________
+  tab_style( # UP & ADJ P SIG!
+      style = list(cell_fill(color = "#FDD4DF"), cell_text(color = "#E91B8E")),
+    locations = list(cells_body(rows = sym == "\u2191 *", columns = c(sym)))) %>%
+
+  tab_style( # Up!
+        style = list(cell_fill(color = "#FEE6ED"), cell_text(color = "#d33682")),
+    locations = list(cells_body(rows = sym == "\u2191", columns = c(sym)))) %>%
+  
+  tab_style( # Down & ADJ P SIG!
+   style = list(cell_fill(color = "#CEE5FB"),cell_text(color = "#1280E0")),
+    locations = list(cells_body(rows = sym == "\u2193 *", columns = c(sym)))) %>%
+  
+  tab_style( # Down!
+    style = list(cell_fill(color = "#E5F1FD"), cell_text(color = "#2380c1")),
+    locations = list(cells_body(rows = sym == "\u2193", columns = c(sym)))) %>%
+  
+  
+  #___SPANNER_COLORS____________
+  tab_style(style = list(cell_fill(color = "#AFCC9F")),
+      locations = cells_column_spanners(spanners = contains("H_EE_vs_SH"))) %>%
+  # tab_style(style = list(cell_fill(color = "#D4E4CB"),
+  #                        cell_borders(sides = c("left","right"),
+  #                                     color = "#D3D3D3")),
+  #       locations = cells_column_spanners(
+  #         spanners = matches("HxA_EE_YNG_vs_SH_YNG|HxA_EE_OLD_vs_SH_OLD"))) %>%
+  
+  tab_style(style = cell_fill(color = "#BFBBD5"),
+      locations = cells_column_spanners(spanners = contains("A_YNG_vs_OLD"))) %>%
+  # tab_style(style = list(cell_fill(color = "#DDDCE9"),
+  #                        cell_borders(sides = "left", color = "#D3D3D3")),
+  #       locations = cells_column_spanners(
+  #         spanners = matches("HxA_EE_YNG_vs_EE_OLD|HxA_SH_YNG_vs_SH_OLD"))) %>%
+
+  
+  
+   tab_style(style = list(cell_fill(color = "#F9F7ED"), 
+                          cell_borders(sides = "right", color = "#D3D3D3")),
+      locations = cells_column_spanners(spanners = contains("EE Literature"))) %>%
+  
+ #____NAs____Grey_out_NA_values________
+    tab_style( # Down & ADJ P SIG!
+    style = list(cell_text(color = "grey70", size = px(10))),
+    locations = list(
+      cells_body(rows = is.na(description),
+        columns = c(description, sym,
+           # H_EE_vs_SH.sym:HxA_SH_YNG_vs_SH_OLD.adjp,
+            H_EE_vs_SH.sym:H_EE_vs_SH.adjp, A_YNG_vs_OLD.sym:A_YNG_vs_OLD.adjp
+           ))
+    )
+  )
+  
+
+merged_seen_in_3_EElit_gt  #print
+```
+
+```{r}
+## TOP HITS FROM MY DATA vs LITERATURE
+
+rank_by <- "A_YNG_vs_OLD"        # or "H_EE_vs_SH"
+# rank_by <- "H_EE_vs_SH"
+top_n   <- 35
+
+my_contrasts <- c("H_EE_vs_SH" = "EE vs SH", "A_YNG_vs_OLD" = "YNG vs OLD")
+needed_cols  <- c(paste0(names(my_contrasts), ".log2FC"), paste0(names(my_contrasts), ".adjp"))
+
+rank_fc  <- paste0(rank_by, ".log2FC")
+rank_p   <- paste0(rank_by, ".adjp")
+dir_labs <- if (rank_by == "H_EE_vs_SH") c("Up in EE", "Down in EE") else c("Higher in young", "Higher in old")
+
+# ---- 1. your top proteins + their direction ----
+my_top_df <- mapped_comp_sym %>%
+  filter(!is.na(gene), !is.na(.data[[rank_p]])) %>%
+  arrange(.data[[rank_p]]) %>%
+  distinct(gene, .keep_all = TRUE) %>%
+  slice_head(n = top_n) %>%
+  transmute(gene,
+            my_dir = factor(if_else(.data[[rank_fc]] > 0, dir_labs[1], dir_labs[2]),
+                            levels = dir_labs))
+
+my_top <- my_top_df$gene
+
+# ---- 2. literature: every row coded up/down, graded by p-value ----
+lit_top <- merged_trimmed %>%
+  rename(gene = Gene_name) %>%
+  filter(gene %in% my_top, !is.na(Author_Year), In_EE %in% c("up", "down")) %>%
+  mutate(lit_rank = case_when(
+           Significant == "yes" | pvalue <= 0.05 ~ 1,     # significant
+           pvalue <= 0.1                         ~ 2,     # trend
+           .default                              = 3)) %>%  # direction only
+  group_by(Exp_type, gene, Author_Year) %>%
+  filter(lit_rank == min(lit_rank)) %>%                 # keep a study's strongest report
+  summarise(direction = if (n_distinct(In_EE) > 1) "mixed" else first(In_EE),
+            sig_level = c("literature", "literature (trend)",
+                          "literature (direction only)")[first(lit_rank)],
+            .groups = "drop")
+
+# ---- 3. your results for those genes ----
+mine_top <- mapped_comp_sym %>%
+  filter(gene %in% my_top) %>%
+  select(gene, all_of(needed_cols)) %>%
+  tidyr::pivot_longer(-gene, names_to = c("contrast", ".value"),
+                      names_pattern = "^(.*)\\.(log2FC|adjp)$") %>%
+  filter(!is.na(log2FC)) %>%
+  distinct(gene, contrast, .keep_all = TRUE) %>%
+  mutate(Exp_type = "Protein",
+         Author_Year = unname(my_contrasts[contrast]),
+         direction = case_when(
+           adjp > 0.5   ~ "n.c.",
+           log2FC > 0   ~ "up",
+           .default     = "down"),
+         sig_level = case_when(
+           adjp <= 0.05 ~ "adj. p ≤ 0.05",
+           adjp <= 0.1  ~ "adj. p ≤ 0.1",
+           adjp <= 0.3  ~ "adj. p ≤ 0.3",
+           adjp <= 0.5  ~ "adj. p ≤ 0.5",
+           .default     = "adj. p > 0.5")) %>%
+  select(Exp_type, gene, Author_Year, direction, sig_level)
+
+# ---- 4. combine + order + attach your direction ----
+top_df <- bind_rows(lit_top, mine_top) %>%
+  left_join(my_top_df, by = "gene")
+
+study_levels <- lit_top %>%
+  distinct(Author_Year) %>%
+  mutate(yr = as.numeric(str_extract(Author_Year, "\\d{4}"))) %>%
+  arrange(yr, Author_Year) %>%
+  pull(Author_Year)
+
+top_df <- top_df %>%
+  mutate(Author_Year = factor(Author_Year, levels = c(study_levels, unname(my_contrasts))),
+         gene = factor(gene, levels = rev(my_top)),           # most significant at top of each panel
+         direction = factor(direction, levels = c("up", "down", "mixed", "n.c.")))
+
+n_prot_studies <- n_distinct(lit_top$Author_Year[lit_top$Exp_type == "Protein"])
+divider <- data.frame(Exp_type = "Protein", x = n_prot_studies + 0.5)
+
+my_label_cols <- c("EE vs SH"   = colorspace::darken("#AFCC9F", 0.45),
+                   "YNG vs OLD" = colorspace::darken("#BFBBD5", 0.45))
+
+# ---- 5. plot ----
+ggplot(top_df, aes(x = Author_Year, y = gene, fill = direction, alpha = sig_level)) +
+  geom_tile(color = "white") +
+  geom_vline(data = divider, aes(xintercept = x), linewidth = 0.3, colour = "grey20") +
+  facet_grid(my_dir ~ Exp_type, scales = "free", space = "free") +
+  scale_x_discrete(labels = function(x) {
+    ifelse(x %in% names(my_label_cols),
+           glue::glue("<b style='color:{my_label_cols[x]}'>{x}</b>"),
+           x)
+  }) +
+  scale_fill_manual(values = c(up = "#D0354E", down = "#267BC3",
+                               mixed = "grey45", "n.c." = "grey88")) +
+  scale_alpha_manual(values = c("adj. p ≤ 0.05" = 0.85, literature = 0.85,
+                                "literature (trend)" = 0.4,
+                                "literature (direction only)" = 0.2,
+                                "adj. p ≤ 0.1"  = 0.6,
+                                "adj. p ≤ 0.3"  = 0.4,
+                                "adj. p ≤ 0.5"  = 0.2,
+                                "adj. p > 0.5"  = 1),
+                     breaks = c("adj. p ≤ 0.05", "adj. p ≤ 0.1", "adj. p ≤ 0.3", "adj. p ≤ 0.5",
+                                "literature (trend)", "literature (direction only)"),
+                     labels = c("adj. p ≤ 0.05", "adj. p ≤ 0.1", "adj. p ≤ 0.3", "adj. p ≤ 0.5",
+                                "Lit. trend (p ≤ 0.1)", "Lit. direction only"),
+                     name = "Significance") +
+  guides(alpha = guide_legend(override.aes = list(fill = "#D0354E"))) +
+  labs(x = NULL, y = NULL, fill = "Direction") +
+  theme_bw() +
+  my_theme +
+  theme(axis.text.x = ggtext::element_markdown(angle = 60, hjust = 1, size = 6.5),
+        legend.key.size = unit(0.3, "cm"),
+        legend.text = element_text(size = 7))
+```
+
+------------------------------------------------------------------------
+
+```{r}
+# about the same! 
+quick_gl_test_EEvsSH <- mapped_comp %>%
+  filter(Label == "H_EE_vs_SH") %>%
+  mutate(ranking = sign(log2FC)*(-log10(adj.pvalue))) %>%
+  group_by(gene) %>%
+  summarise(ranking = mean(ranking, na.rm = TRUE)) %>%
+  arrange(-ranking) 
+
+
+# write_excel_csv(quick_gl_test_EEvsSH, "output/general/2026_09_22_quick_genelist_test_EEvsSH.csv")
+
+```
+
+------------------------------------------------------------------------
+
+2026_10_04 - Temp Key words test
+
+```{r}
+# https://www.uniprot.org/keywords/KW-0808 - transferase
+PTMs <- mapped_comp_sym %>%
+    filter(str_detect(Keywords,
+    regex("Acyltransferase|Aminotransferase|
+Nucleotidyltransferase|Methyltransferase|Kinase|Glycosyltransferase|Prenyltransferase|Protein phosphatase|Aspartyl esterase|Nuclease|Glycosidase|Helicase|Serine esterase|Protein phosphatase inhibitor",ignore_case = TRUE))) %>%
+    # regex("Transferase|Hydrolase",ignore_case = TRUE))) %>%
+  pull(gene)
+```
+
+```{r}
+PTMs_gt <- mapped_comp_sym %>%
+
+  mutate(Type = case_when( #
+    # Transferases - those that add PTMS
+    str_detect(Keywords, regex("Kinase", ignore_case = TRUE)) ~ "Kinase +", #
+    str_detect(Keywords, "Methyltransferase") ~ "Methyltransferase +", #
+    str_detect(Keywords, regex("Acyltransferase")) ~ "Acyltransferase +",
+    str_detect(Keywords, regex("Aminotransferase")) ~ "Aminotransferase +",
+  str_detect(Keywords, regex("Nucleotidyltransferase", ignore_case = TRUE)) ~ "Nucleotidyltransferase +",
+  str_detect(Keywords, regex("Glycosyltransferase")) ~ "Glycosyltransferase +",    str_detect(Keywords, regex("Prenyltransferase")) ~ "Prenyltransferase +",
+  
+  # Hydrolases - those that remove PTMs
+  str_detect(Keywords, regex("Protein phosphatase", ignore_case = TRUE)) ~ "Protein phosphatase -",
+  str_detect(Keywords, regex("Protein phosphatase inhibitor", ignore_case = TRUE)) ~ "Protein phosphatase inhibitor --",
+  str_detect(Keywords, regex("Aspartyl esterase", ignore_case = TRUE)) ~ "Aspartyl esterase -",
+  str_detect(Keywords, regex("Nuclease", ignore_case = TRUE)) ~ "Nuclease -",
+  str_detect(Keywords, regex("Glycosidase", ignore_case = TRUE)) ~ "Glycosidase -",
+  str_detect(Keywords, regex("Helicase", ignore_case = TRUE)) ~ "Helicase -",
+  str_detect(Keywords, regex("Serine esterase", ignore_case = TRUE)) ~ "Serine esterase -",
+    
+  # str_detect(Keywords, regex("Transferase",ignore_case = TRUE)) ~ "Transferase",
+  # str_detect(Keywords, regex("Hydrolase",ignore_case = TRUE)) ~ "Hydrolase"
+  )) %>%
+
+  
+  # select(c(gene, description,  H_EE_vs_SH.sym:HxA_SH_YNG_vs_SH_OLD.adjp)) %>%
+  select(c(gene, description, Type,  H_EE_vs_SH.sym:H_EE_vs_SH.adjp,
+           A_YNG_vs_OLD.sym:A_YNG_vs_OLD.adjp)) %>%
+
+  filter(gene %in% PTMs) %>%
+  filter(!(is.na(gene))) %>%
+  
+  
+  # ____COMMENT IN OUR OUT DEPENDING ON TABLE! ____________________
+  # mutate(Type = case_when(
+  #   str_detect(description, regex("Kinase", ignore_case = TRUE)) ~ "Kinase",
+  #   str_detect(description, regex("Phosphatase", ignore_case = TRUE)) ~ "Phosphatase"
+  # )) %>%
+
+  
+  # #_______v1_EE_main___
+  # mutate(EE_dir = if_else(H_EE_vs_SH.log2FC > 0, "Up \u2191 in EE",
+  #                         "Down \u2193 in EE")) %>%
+  
+  # arrange(H_EE_vs_SH.adjp) %>%
+
+ #_______v2_YNG_main___
+   # mutate(YNG_dir = if_else(A_YNG_vs_OLD.log2FC > 0, "Up \u2191 in YNG",
+   #                        "Down \u2193 in YNG")) %>%
+  arrange(A_YNG_vs_OLD.adjp) %>%
+  # arrange(H_EE_vs_SH.adjp) %>%
+  
+  #_____
+  # add row number after organisation
+  mutate(row_id = as.character(row_number())) %>%
+
+  # head(250) %>%
+
+
+ gt(
+    # groupname_col = "EE_dir", # v1 -EE main
+    # groupname_col = "YNG_dir", # v2 - YNG main
+   groupname_col = "Type", # Protein Type
+    rowname_col = "row_id"
+    # rowname_col = "gene"
+  ) %>%
+
+  
+ #____STYLING____SAME_FOR_ALLL_____-no_touchy!________________
+  fmt_number(decimals = 2)  %>%
+  
+    tab_spanner_delim( delim = ".", # SPLIT 2 SPANNER HEADS
+                    split = "first", limit = 1) %>%
+  
+   cols_label(
+    description = "",
+    gene = "",
+    H_EE_vs_SH.sym = "EE",
+    # HxA_EE_YNG_vs_SH_YNG.sym = "EE Y",
+    # HxA_EE_OLD_vs_SH_OLD.sym = "EE O",
+    A_YNG_vs_OLD.sym = "YNG",
+    # HxA_EE_YNG_vs_EE_OLD.sym = "EE Y",
+    # HxA_SH_YNG_vs_SH_OLD.sym = "SH Y",
+    
+    ) %>%
+  
+  # tab_header(
+  #   title = md("Comparison of **Small GTPase Superfamily Proteins** across Housing & Age Comparisons"),
+  #   subtitle = md("`2026_07_06` - `Done by Filtering Protein.families - Small GTPase superfamily | description - RAS protein`")) %>%
+  
+    tab_header(
+    title = md("Comparison of **Transferases (+PTMS) & Hydrolases (-PTMs)** across Housing & Age Comparisons"),
+    subtitle = md("`2026_10_04` - `Sorted by Significance in AGE`")) %>%
+   
+  tab_style( # STUB STYLE
+    style = list(cell_text(size = px(9), color = "#B3B3B3")),
+    locations = cells_stub()) %>%
+
+  
+
+  
+   tab_options(# GENERAL TABLE OPTIONS
+    table.border.top.width = px(2), # very top of table
+    table.border.bottom.width = px(2), # very bottom of table |not very visible
+    table.border.bottom.color = "#BDBDBD",
+    column_labels.border.top.width = px(2), # top of column labs |not very vis
+    column_labels.border.top.color = "#BDBDBD", 
+    column_labels.border.bottom.width = px(2), # top of column labs |not very vis
+    column_labels.border.bottom.color = "#BDBDBD", 
+    heading.border.bottom.width = px(2), # more visible than above
+    heading.border.bottom.color = "#BDBDBD", # more visible than above
+    table.font.size = "10px",
+     stub.font.size = "11px",
+      row_group.font.size = "11px",
+    row_group.font.weight = "bolder",
+    # column_labels.font.weight = "bolder"
+  ) %>%
+  opt_vertical_padding(scale = 0.2) %>% # vert padding
+
+
+  cols_align(
+    align = "center",
+    columns = !1:2) %>%
+  
+  tab_style( # Spanner styling 
+    style = cell_text(size = "90%"),
+    locations = cells_column_spanners()) %>%
+  
+  
+  tab_style( # Cell column styling! 
+    style = cell_text(size = "90%", style = "italic", color = "#808080"),
+    locations = cells_column_labels()) %>%
+  
+    tab_style( # Prevent breaking of value columns!
+    style = cell_text(whitespace = "nowrap"),
+    locations = cells_body(columns = !1:2)) %>%
+  
+  
+  tab_style( # gene name column styling
+    style = cell_text(size = px(11), style = "italic"),
+    locations = cells_body(columns = gene)) %>%
+  
+    # tab_style(
+    # style = cell_text(weight = "bolder"),
+    # locations = cells_body(columns = gene, 
+    #                        rows = grepl("Ppp", gene))) %>%
+  
+    # tab_style(
+    # style = cell_fill(color = "#F9F7ED"),
+    # locations = cells_body(columns = gene, 
+    #                        rows = gene %in% park_protein_phosphatases)) %>%
+  
+  
+  #______UP_____________
+  tab_style( # UP & ADJ P SIG!
+    style = list(cell_fill(color = "#fccad8"), cell_text(color = "#FF0099")),
+    locations = up_sig_05_loc) %>%
+  
+  tab_style( 
+    style = list(cell_fill(color = "#fddde6"), cell_text(color = "#d33682")),
+    locations = up_sig_1_loc ) %>%
+  
+  tab_style( 
+    style = list(cell_fill(color = "#FEEEF3"), cell_text(color = "#d33682")),
+    locations = up_5_loc) %>%
+  
+  tab_style(style = list(cell_text(color = "#d33682")),
+            locations = up_fc_loc) %>%
+  
+  #______DOWN_____________
+  tab_style(
+    style = list(cell_fill(color = "#C0DDF9"), cell_text(color = "#0080FF")),
+    locations = down_sig_05_loc) %>%
+  
+  tab_style(
+    style = list(cell_fill(color = "#DBECFC"),
+                 cell_text(color = "#2380c1")),
+    locations = down_sig_1_loc) %>%
+  
+  tab_style( 
+    style = list(cell_fill(color = "#EFF6FD"), cell_text(color = "#2380c1")),
+    locations = down_5_loc) %>%
+  
+    tab_style(style = list(cell_text(color = "#2380c1")),
+            locations = down_fc_loc) %>%
+  
+  
+  
+  #___SPANNER_COLORS____________
+  tab_style(style = list(cell_fill(color = "#AFCC9F")),
+      locations = cells_column_spanners(spanners = contains("H_EE_vs_SH"))) %>%
+  # tab_style(style = list(cell_fill(color = "#D4E4CB"),
+  #                        cell_borders(sides = c("left","right"),
+  #                                     color = "#D3D3D3")),
+  #       locations = cells_column_spanners(
+  #         spanners = matches("HxA_EE_YNG_vs_SH_YNG|HxA_EE_OLD_vs_SH_OLD"))) %>%
+  # 
+  tab_style(style = cell_fill(color = "#BFBBD5"),
+      locations = cells_column_spanners(spanners = contains("A_YNG_vs_OLD"))) #%>%
+  # tab_style(style = list(cell_fill(color = "#DDDCE9"),
+  #                        cell_borders(sides = "left", color = "#D3D3D3")),
+  #       locations = cells_column_spanners(
+  #         spanners = matches("HxA_EE_YNG_vs_EE_OLD|HxA_SH_YNG_vs_SH_OLD")))
+
+
+PTMs_gt 
+```
